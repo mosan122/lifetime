@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:dartz/dartz.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:image/image.dart' as img;
 import 'package:mocktail/mocktail.dart';
 import 'package:lifetime/core/failures/failure.dart';
 import 'package:lifetime/core/services/premium_service.dart';

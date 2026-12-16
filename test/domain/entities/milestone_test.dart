@@ -24,7 +24,7 @@ void main() {
         locationName: 'Madrid',
         latitude: 40.4168,
         longitude: -3.7038,
-        category: 'familia',
+        categoryId: 'familia',
         isPublic: false,
         createdAt: createdAt,
       );
@@ -37,7 +37,7 @@ void main() {
     expect(makeMilestone(id: 'ms-1'), isNot(equals(makeMilestone(id: 'ms-2'))));
   });
 
-  test('default category is general', () {
+  test('default categoryId is null', () {
     final m = Milestone(
       id: 'ms-1',
       userId: 'user-1',
@@ -45,7 +45,7 @@ void main() {
       eventDate: eventDate,
       createdAt: createdAt,
     );
-    expect(m.category, equals('general'));
+    expect(m.categoryId, isNull);
   });
 
   test('default isPublic is false', () {
@@ -59,7 +59,7 @@ void main() {
     expect(m.isPublic, isFalse);
   });
 
-  test('props list contains all 17 fields', () {
-    expect(makeMilestone().props, hasLength(17));
+  test('props list contains all 23 fields', () {
+    expect(makeMilestone().props, hasLength(23));
   });
 }

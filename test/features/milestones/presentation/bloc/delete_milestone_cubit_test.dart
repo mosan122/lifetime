@@ -1,4 +1,3 @@
-import 'package:bloc_test/bloc_test.dart';
 import 'package:dartz/dartz.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lifetime/features/milestones/domain/usecases/delete_milestone_usecase.dart';
@@ -28,19 +27,22 @@ void main() {
     cubit.close();
   });
 
-  blocTest<DeleteMilestoneCubit, DeleteMilestoneState>(
-    'emits [DeleteMilestoneDeleting, DeleteMilestoneSuccess] when usecase succeeds',
-    setUp: () {
-      when(() => mockDeleteMilestoneUseCase(any()))
-          .thenAnswer((_) async => const Right(null));
-    },
-    build: buildCubit,
-    act: (cubit) => cubit.delete('ms-1', accessToken: 'token-abc'),
-    expect: () => const [
-      DeleteMilestoneDeleting(),
-      DeleteMilestoneSuccess(),
-    ],
-  );
+  test('emits [DeleteMilestoneDeleting, DeleteMilestoneSuccess] when usecase succeeds',
+      () async {
+    when(() => mockDeleteMilestoneUseCase(any()))
+        .thenAnswer((_) async => const Right(null));
+    final cubit = buildCubit();
+    final done = expectLater(
+      cubit.stream,
+      emitsInOrder(const [
+        DeleteMilestoneDeleting(),
+        DeleteMilestoneSuccess(),
+      ]),
+    );
+    await cubit.delete('ms-1', accessToken: 'token-abc');
+    await done;
+    await cubit.close();
+  });
 
   test('forwards id and accessToken to DeleteMilestoneUseCase', () async {
     when(() => mockDeleteMilestoneUseCase(any()))

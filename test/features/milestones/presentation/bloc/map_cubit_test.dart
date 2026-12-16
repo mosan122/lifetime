@@ -1,4 +1,3 @@
-import 'package:bloc_test/bloc_test.dart';
 import 'package:dartz/dartz.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -31,7 +30,7 @@ void main() {
         locationName: latitude != null ? 'Lugar $id' : null,
         latitude: latitude,
         longitude: longitude,
-        category: 'general',
+        categoryId: 'otros',
         isPublic: false,
         createdAt: tDate,
       );
@@ -63,170 +62,154 @@ void main() {
 
   // ── loadMap — success ─────────────────────────────────────────────────────
 
-  blocTest<MapCubit, MapState>(
-    'emits [Loading, Loaded] on success',
-    setUp: () {
-      when(() => mockGetMilestones(any()))
-          .thenAnswer((_) async => Right([tLocated1, tNoLocation]));
-    },
-    build: buildCubit,
-    act: (c) => c.loadMap(),
-    expect: () => [const MapLoading(), isA<MapLoaded>()],
-    verify: (_) {
-      verify(() => mockGetMilestones(const NoParams())).called(1);
-    },
-  );
+  test('emits [Loading, Loaded] on success', () async {
+    when(() => mockGetMilestones(any()))
+        .thenAnswer((_) async => Right([tLocated1, tNoLocation]));
+    final cubit = buildCubit();
+    final done = expectLater(
+      cubit.stream,
+      emitsInOrder([const MapLoading(), isA<MapLoaded>()]),
+    );
+    await cubit.loadMap();
+    await done;
+    await cubit.close();
+    verify(() => mockGetMilestones(const NoParams())).called(1);
+  });
 
-  blocTest<MapCubit, MapState>(
-    'locatedMilestones includes only milestones with both lat AND lng',
-    setUp: () {
-      when(() => mockGetMilestones(any())).thenAnswer(
-        (_) async =>
-            Right([tLocated1, tLocated2, tNoLocation, tLatOnly, tLngOnly]),
-      );
-    },
-    build: buildCubit,
-    act: (c) => c.loadMap(),
-    verify: (c) {
-      final state = c.state as MapLoaded;
-      expect(state.locatedMilestones, hasLength(2));
-      expect(
-        state.locatedMilestones.map((m) => m.id),
-        containsAll(['ms-1', 'ms-2']),
-      );
-    },
-  );
+  test('locatedMilestones includes only milestones with both lat AND lng',
+      () async {
+    when(() => mockGetMilestones(any())).thenAnswer(
+      (_) async =>
+          Right([tLocated1, tLocated2, tNoLocation, tLatOnly, tLngOnly]),
+    );
+    final cubit = buildCubit();
+    await cubit.loadMap();
+    final state = cubit.state as MapLoaded;
+    expect(state.locatedMilestones, hasLength(2));
+    expect(
+      state.locatedMilestones.map((m) => m.id),
+      containsAll(['ms-1', 'ms-2']),
+    );
+    await cubit.close();
+  });
 
-  blocTest<MapCubit, MapState>(
-    'allMilestones contains every milestone regardless of location',
-    setUp: () {
-      when(() => mockGetMilestones(any())).thenAnswer(
-        (_) async => Right([tLocated1, tNoLocation, tLatOnly, tLngOnly]),
-      );
-    },
-    build: buildCubit,
-    act: (c) => c.loadMap(),
-    verify: (c) {
-      expect((c.state as MapLoaded).allMilestones, hasLength(4));
-    },
-  );
+  test('allMilestones contains every milestone regardless of location',
+      () async {
+    when(() => mockGetMilestones(any())).thenAnswer(
+      (_) async => Right([tLocated1, tNoLocation, tLatOnly, tLngOnly]),
+    );
+    final cubit = buildCubit();
+    await cubit.loadMap();
+    expect((cubit.state as MapLoaded).allMilestones, hasLength(4));
+    await cubit.close();
+  });
 
-  blocTest<MapCubit, MapState>(
-    'locatedMilestones is empty when no milestone has coordinates',
-    setUp: () {
-      when(() => mockGetMilestones(any())).thenAnswer(
-        (_) async => Right([tNoLocation, tLatOnly, tLngOnly]),
-      );
-    },
-    build: buildCubit,
-    act: (c) => c.loadMap(),
-    verify: (c) {
-      expect((c.state as MapLoaded).locatedMilestones, isEmpty);
-    },
-  );
+  test('locatedMilestones is empty when no milestone has coordinates',
+      () async {
+    when(() => mockGetMilestones(any())).thenAnswer(
+      (_) async => Right([tNoLocation, tLatOnly, tLngOnly]),
+    );
+    final cubit = buildCubit();
+    await cubit.loadMap();
+    expect((cubit.state as MapLoaded).locatedMilestones, isEmpty);
+    await cubit.close();
+  });
 
-  blocTest<MapCubit, MapState>(
-    'milestone with only latitude is excluded from locatedMilestones',
-    setUp: () {
-      when(() => mockGetMilestones(any()))
-          .thenAnswer((_) async => Right([tLatOnly]));
-    },
-    build: buildCubit,
-    act: (c) => c.loadMap(),
-    verify: (c) {
-      expect((c.state as MapLoaded).locatedMilestones, isEmpty);
-    },
-  );
+  test('milestone with only latitude is excluded from locatedMilestones',
+      () async {
+    when(() => mockGetMilestones(any()))
+        .thenAnswer((_) async => Right([tLatOnly]));
+    final cubit = buildCubit();
+    await cubit.loadMap();
+    expect((cubit.state as MapLoaded).locatedMilestones, isEmpty);
+    await cubit.close();
+  });
 
-  blocTest<MapCubit, MapState>(
-    'milestone with only longitude is excluded from locatedMilestones',
-    setUp: () {
-      when(() => mockGetMilestones(any()))
-          .thenAnswer((_) async => Right([tLngOnly]));
-    },
-    build: buildCubit,
-    act: (c) => c.loadMap(),
-    verify: (c) {
-      expect((c.state as MapLoaded).locatedMilestones, isEmpty);
-    },
-  );
+  test('milestone with only longitude is excluded from locatedMilestones',
+      () async {
+    when(() => mockGetMilestones(any()))
+        .thenAnswer((_) async => Right([tLngOnly]));
+    final cubit = buildCubit();
+    await cubit.loadMap();
+    expect((cubit.state as MapLoaded).locatedMilestones, isEmpty);
+    await cubit.close();
+  });
 
-  blocTest<MapCubit, MapState>(
-    'both lists are empty when repository returns empty list',
-    setUp: () {
-      when(() => mockGetMilestones(any()))
-          .thenAnswer((_) async => const Right([]));
-    },
-    build: buildCubit,
-    act: (c) => c.loadMap(),
-    verify: (c) {
-      final state = c.state as MapLoaded;
-      expect(state.allMilestones, isEmpty);
-      expect(state.locatedMilestones, isEmpty);
-    },
-  );
+  test('both lists are empty when repository returns empty list', () async {
+    when(() => mockGetMilestones(any()))
+        .thenAnswer((_) async => const Right([]));
+    final cubit = buildCubit();
+    await cubit.loadMap();
+    final state = cubit.state as MapLoaded;
+    expect(state.allMilestones, isEmpty);
+    expect(state.locatedMilestones, isEmpty);
+    await cubit.close();
+  });
 
-  blocTest<MapCubit, MapState>(
-    'all milestones end up in locatedMilestones when all have coordinates',
-    setUp: () {
-      when(() => mockGetMilestones(any()))
-          .thenAnswer((_) async => Right([tLocated1, tLocated2]));
-    },
-    build: buildCubit,
-    act: (c) => c.loadMap(),
-    verify: (c) {
-      final state = c.state as MapLoaded;
-      expect(state.locatedMilestones, hasLength(2));
-      expect(state.allMilestones.length, equals(state.locatedMilestones.length));
-    },
-  );
+  test('all milestones end up in locatedMilestones when all have coordinates',
+      () async {
+    when(() => mockGetMilestones(any()))
+        .thenAnswer((_) async => Right([tLocated1, tLocated2]));
+    final cubit = buildCubit();
+    await cubit.loadMap();
+    final state = cubit.state as MapLoaded;
+    expect(state.locatedMilestones, hasLength(2));
+    expect(state.allMilestones.length, equals(state.locatedMilestones.length));
+    await cubit.close();
+  });
 
   // ── loadMap — failure ─────────────────────────────────────────────────────
 
-  blocTest<MapCubit, MapState>(
-    'emits [Loading, Error] on NetworkFailure',
-    setUp: () {
-      when(() => mockGetMilestones(any())).thenAnswer(
-        (_) async => const Left(NetworkFailure('timeout', '500')),
-      );
-    },
-    build: buildCubit,
-    act: (c) => c.loadMap(),
-    expect: () => [
-      const MapLoading(),
-      const MapError('timeout', code: '500'),
-    ],
-  );
+  test('emits [Loading, Error] on NetworkFailure', () async {
+    when(() => mockGetMilestones(any())).thenAnswer(
+      (_) async => const Left(NetworkFailure('timeout', '500')),
+    );
+    final cubit = buildCubit();
+    final done = expectLater(
+      cubit.stream,
+      emitsInOrder(const [
+        MapLoading(),
+        MapError('timeout', code: '500'),
+      ]),
+    );
+    await cubit.loadMap();
+    await done;
+    await cubit.close();
+  });
 
-  blocTest<MapCubit, MapState>(
-    'emits [Loading, Error] on AuthFailure',
-    setUp: () {
-      when(() => mockGetMilestones(any()))
-          .thenAnswer((_) async => const Left(AuthFailure()));
-    },
-    build: buildCubit,
-    act: (c) => c.loadMap(),
-    expect: () => [
-      const MapLoading(),
-      const MapError('Authentication error'),
-    ],
-  );
+  test('emits [Loading, Error] on AuthFailure', () async {
+    when(() => mockGetMilestones(any()))
+        .thenAnswer((_) async => const Left(AuthFailure()));
+    final cubit = buildCubit();
+    final done = expectLater(
+      cubit.stream,
+      emitsInOrder(const [
+        MapLoading(),
+        MapError('Authentication error'),
+      ]),
+    );
+    await cubit.loadMap();
+    await done;
+    await cubit.close();
+  });
 
-  blocTest<MapCubit, MapState>(
-    'emits [Loading, Error] on DatabaseFailure with code',
-    setUp: () {
-      when(() => mockGetMilestones(any())).thenAnswer(
-        (_) async =>
-            const Left(DatabaseFailure('connection error', code: '08000')),
-      );
-    },
-    build: buildCubit,
-    act: (c) => c.loadMap(),
-    expect: () => [
-      const MapLoading(),
-      const MapError('connection error', code: '08000'),
-    ],
-  );
+  test('emits [Loading, Error] on DatabaseFailure with code', () async {
+    when(() => mockGetMilestones(any())).thenAnswer(
+      (_) async =>
+          const Left(DatabaseFailure('connection error', code: '08000')),
+    );
+    final cubit = buildCubit();
+    final done = expectLater(
+      cubit.stream,
+      emitsInOrder(const [
+        MapLoading(),
+        MapError('connection error', code: '08000'),
+      ]),
+    );
+    await cubit.loadMap();
+    await done;
+    await cubit.close();
+  });
 
   // ── MapLoaded equality ────────────────────────────────────────────────────
 

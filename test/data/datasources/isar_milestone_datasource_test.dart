@@ -1,4 +1,6 @@
 // test/data/datasources/isar_milestone_datasource_test.dart
+import 'dart:convert';
+import 'dart:ffi';
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:isar/isar.dart';
@@ -25,12 +27,46 @@ void main() {
       ..locationName = 'Madrid'
       ..latitude = 40.4168
       ..longitude = -3.7038
-      ..category = 'general'
+      ..categoryId = 'otros'
       ..isPublic = false
       ..createdAt = DateTime(2026, 4, 26, 10)
       ..syncStatus = syncStatus
       ..media = [];
   }
+
+  setUpAll(() async {
+    final configFile = File('.dart_tool/package_config.json');
+    if (configFile.existsSync()) {
+      final decoded =
+          jsonDecode(configFile.readAsStringSync()) as Map<String, dynamic>;
+      final packages = (decoded['packages'] as List<dynamic>? ?? [])
+          .whereType<Map<String, dynamic>>();
+      final entry = packages
+          .where((p) => p['name'] == 'isar_flutter_libs')
+          .firstOrNull;
+      final rootUriRaw = entry?['rootUri'] as String?;
+      if (rootUriRaw != null) {
+        final pkgUri = configFile.parent.uri.resolve(
+          rootUriRaw.endsWith('/') ? rootUriRaw : '$rootUriRaw/',
+        );
+        final relPath = Platform.isLinux
+            ? 'linux/libisar.so'
+            : Platform.isMacOS
+                ? 'macos/libisar.dylib'
+                : Platform.isWindows
+                    ? 'windows/isar.dll'
+                    : null;
+        if (relPath != null) {
+          final libFile = File.fromUri(pkgUri.resolve(relPath));
+          if (libFile.existsSync()) {
+            await Isar.initializeIsarCore(
+              libraries: {Abi.current(): libFile.path},
+            );
+          }
+        }
+      }
+    }
+  });
 
   setUp(() async {
     tempDir = await Directory.systemTemp

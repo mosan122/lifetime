@@ -24,7 +24,7 @@ void main() {
     locationName: 'Madrid',
     latitude: 40.4168,
     longitude: -3.7038,
-    category: 'familia',
+    categoryId: 'familia',
     isPublic: false,
     createdAt: DateTime(2026, 4, 26, 10),
   );

@@ -1,4 +1,3 @@
-import 'package:bloc_test/bloc_test.dart';
 import 'package:dartz/dartz.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -33,55 +32,46 @@ void main() {
     expect(cubit.state, const ExportIdle());
   });
 
-  blocTest<ExportCubit, ExportState>(
-    'export emits [ExportLoading, ExportReady] on success',
-    build: () {
-      when(() => mockUseCase(any()))
-          .thenAnswer((_) async => const Right(tResult));
-      return ExportCubit(mockUseCase);
-    },
-    act: (c) => c.export(),
-    expect: () => [const ExportLoading(), const ExportReady(tResult)],
-  );
+  test('export emits [ExportLoading, ExportReady] on success', () async {
+    when(() => mockUseCase(any())).thenAnswer((_) async => const Right(tResult));
+    final done = expectLater(
+      cubit.stream,
+      emitsInOrder([const ExportLoading(), const ExportReady(tResult)]),
+    );
+    await cubit.export();
+    await done;
+  });
 
-  blocTest<ExportCubit, ExportState>(
-    'export emits [ExportLoading, ExportError] when use case returns Left',
-    build: () {
-      when(() => mockUseCase(any()))
-          .thenAnswer((_) async => const Left(NetworkFailure('timeout')));
-      return ExportCubit(mockUseCase);
-    },
-    act: (c) => c.export(),
-    expect: () => [
-      const ExportLoading(),
-      const ExportError('timeout'),
-    ],
-  );
+  test('export emits [ExportLoading, ExportError] when use case returns Left',
+      () async {
+    when(() => mockUseCase(any()))
+        .thenAnswer((_) async => const Left(NetworkFailure('timeout')));
+    final done = expectLater(
+      cubit.stream,
+      emitsInOrder([const ExportLoading(), const ExportError('timeout')]),
+    );
+    await cubit.export();
+    await done;
+  });
 
-  blocTest<ExportCubit, ExportState>(
-    'export emits [ExportLoading, ExportError] when use case throws unexpectedly',
-    build: () {
-      when(() => mockUseCase(any())).thenThrow(Exception('crash'));
-      return ExportCubit(mockUseCase);
-    },
-    act: (c) => c.export(),
-    expect: () => [const ExportLoading(), isA<ExportError>()],
-  );
+  test('export emits [ExportLoading, ExportError] when use case throws unexpectedly',
+      () async {
+    when(() => mockUseCase(any())).thenThrow(Exception('crash'));
+    final done = expectLater(
+      cubit.stream,
+      emitsInOrder([const ExportLoading(), isA<ExportError>()]),
+    );
+    await cubit.export();
+    await done;
+  });
 
-  blocTest<ExportCubit, ExportState>(
-    'ExportReady holds the ExportResult returned by the use case',
-    build: () {
-      when(() => mockUseCase(any()))
-          .thenAnswer((_) async => const Right(tResult));
-      return ExportCubit(mockUseCase);
-    },
-    act: (c) => c.export(),
-    verify: (c) {
-      final state = c.state;
-      expect(state, isA<ExportReady>());
-      expect((state as ExportReady).result, equals(tResult));
-    },
-  );
+  test('ExportReady holds the ExportResult returned by the use case', () async {
+    when(() => mockUseCase(any())).thenAnswer((_) async => const Right(tResult));
+    await cubit.export();
+    final state = cubit.state;
+    expect(state, isA<ExportReady>());
+    expect((state as ExportReady).result, equals(tResult));
+  });
 
   test('ExportIdle equality', () {
     expect(const ExportIdle(), equals(const ExportIdle()));

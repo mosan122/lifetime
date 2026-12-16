@@ -24,7 +24,7 @@ void main() {
         locationName: locationName,
         latitude: locationName != null ? 40.4168 : null,
         longitude: locationName != null ? -3.7038 : null,
-        category: 'familia',
+        categoryId: 'familia',
         isPublic: false,
         createdAt: tDate,
         driveFileId: driveFileId,
@@ -180,7 +180,7 @@ void main() {
         locationName: null,
         latitude: null,
         longitude: null,
-        category: 'general',
+        categoryId: 'general',
         isPublic: false,
         createdAt: tDate,
       );
@@ -202,7 +202,7 @@ void main() {
       expect(page.milestone.title, equals('Original Title'));
       expect(page.milestone.description, equals('Original description.'));
       expect(page.milestone.participants, equals(['Ana', 'Luis']));
-      expect(page.milestone.category, equals('familia'));
+      expect(page.milestone.categoryId, equals('familia'));
       expect(page.milestone.eventDate, equals(tDate));
     });
 

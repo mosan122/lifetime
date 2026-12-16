@@ -19,7 +19,7 @@ void main() {
     locationName: 'Madrid',
     latitude: 40.4168,
     longitude: -3.7038,
-    category: 'familia',
+    categoryId: 'familia',
     participants: const ['Ana', 'Luis'],
     isPublic: false,
   );
@@ -35,7 +35,7 @@ void main() {
     locationName: 'Madrid',
     latitude: 40.4168,
     longitude: -3.7038,
-    category: 'familia',
+    categoryId: 'familia',
     isPublic: false,
     createdAt: DateTime(2026, 4, 26, 10),
   );
@@ -49,13 +49,18 @@ void main() {
   // Shared stub helper — must include imageBase64 matcher.
   void stubSuccess() {
     when(() => mockRepository.createMilestone(
+          title: any(named: 'title'),
           userNote: any(named: 'userNote'),
           eventDate: any(named: 'eventDate'),
+          savedLocationId: any(named: 'savedLocationId'),
           locationName: any(named: 'locationName'),
+          locationCity: any(named: 'locationCity'),
+          locationCountry: any(named: 'locationCountry'),
           latitude: any(named: 'latitude'),
           longitude: any(named: 'longitude'),
-          category: any(named: 'category'),
+          categoryId: any(named: 'categoryId'),
           participants: any(named: 'participants'),
+          protagonistIds: any(named: 'protagonistIds'),
           isPublic: any(named: 'isPublic'),
           driveFileId: any(named: 'driveFileId'),
           imageBase64: any(named: 'imageBase64'),
@@ -71,13 +76,18 @@ void main() {
 
     expect(result, Right(tMilestone));
     verify(() => mockRepository.createMilestone(
+          title: tParams.title,
           userNote: tParams.userNote,
           eventDate: tParams.eventDate,
+          savedLocationId: tParams.savedLocationId,
           locationName: tParams.locationName,
+          locationCity: tParams.locationCity,
+          locationCountry: tParams.locationCountry,
           latitude: tParams.latitude,
           longitude: tParams.longitude,
-          category: tParams.category,
+          categoryId: tParams.categoryId,
           participants: tParams.participants,
+          protagonistIds: tParams.protagonistIds,
           isPublic: tParams.isPublic,
           driveFileId: tParams.driveFileId,
           imageBase64: tParams.imageBase64,
@@ -98,13 +108,18 @@ void main() {
     await useCase(paramsWithImage);
 
     verify(() => mockRepository.createMilestone(
+          title: paramsWithImage.title,
           userNote: paramsWithImage.userNote,
           eventDate: paramsWithImage.eventDate,
+          savedLocationId: paramsWithImage.savedLocationId,
           locationName: paramsWithImage.locationName,
+          locationCity: paramsWithImage.locationCity,
+          locationCountry: paramsWithImage.locationCountry,
           latitude: paramsWithImage.latitude,
           longitude: paramsWithImage.longitude,
-          category: paramsWithImage.category,
+          categoryId: paramsWithImage.categoryId,
           participants: paramsWithImage.participants,
+          protagonistIds: paramsWithImage.protagonistIds,
           isPublic: paramsWithImage.isPublic,
           driveFileId: paramsWithImage.driveFileId,
           imageBase64: tBase64,
@@ -125,13 +140,18 @@ void main() {
     await useCase(paramsWithLocal);
 
     verify(() => mockRepository.createMilestone(
+          title: paramsWithLocal.title,
           userNote: paramsWithLocal.userNote,
           eventDate: paramsWithLocal.eventDate,
+          savedLocationId: paramsWithLocal.savedLocationId,
           locationName: paramsWithLocal.locationName,
+          locationCity: paramsWithLocal.locationCity,
+          locationCountry: paramsWithLocal.locationCountry,
           latitude: paramsWithLocal.latitude,
           longitude: paramsWithLocal.longitude,
-          category: paramsWithLocal.category,
+          categoryId: paramsWithLocal.categoryId,
           participants: paramsWithLocal.participants,
+          protagonistIds: paramsWithLocal.protagonistIds,
           isPublic: paramsWithLocal.isPublic,
           driveFileId: paramsWithLocal.driveFileId,
           imageBase64: paramsWithLocal.imageBase64,
@@ -142,13 +162,18 @@ void main() {
 
   test('returns Left(AuthFailure) when repository returns auth error', () async {
     when(() => mockRepository.createMilestone(
+          title: any(named: 'title'),
           userNote: any(named: 'userNote'),
           eventDate: any(named: 'eventDate'),
+          savedLocationId: any(named: 'savedLocationId'),
           locationName: any(named: 'locationName'),
+          locationCity: any(named: 'locationCity'),
+          locationCountry: any(named: 'locationCountry'),
           latitude: any(named: 'latitude'),
           longitude: any(named: 'longitude'),
-          category: any(named: 'category'),
+          categoryId: any(named: 'categoryId'),
           participants: any(named: 'participants'),
+          protagonistIds: any(named: 'protagonistIds'),
           isPublic: any(named: 'isPublic'),
           driveFileId: any(named: 'driveFileId'),
           imageBase64: any(named: 'imageBase64'),
@@ -167,13 +192,18 @@ void main() {
 
   test('returns Left(NetworkFailure) when repository returns network error', () async {
     when(() => mockRepository.createMilestone(
+          title: any(named: 'title'),
           userNote: any(named: 'userNote'),
           eventDate: any(named: 'eventDate'),
+          savedLocationId: any(named: 'savedLocationId'),
           locationName: any(named: 'locationName'),
+          locationCity: any(named: 'locationCity'),
+          locationCountry: any(named: 'locationCountry'),
           latitude: any(named: 'latitude'),
           longitude: any(named: 'longitude'),
-          category: any(named: 'category'),
+          categoryId: any(named: 'categoryId'),
           participants: any(named: 'participants'),
+          protagonistIds: any(named: 'protagonistIds'),
           isPublic: any(named: 'isPublic'),
           driveFileId: any(named: 'driveFileId'),
           imageBase64: any(named: 'imageBase64'),

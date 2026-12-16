@@ -1,5 +1,4 @@
 // test/data/repositories/milestone_repository_impl_test.dart
-import 'package:dartz/dartz.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:lifetime/core/failures/failure.dart';
@@ -83,29 +82,6 @@ void main() {
   final tPendingCollection = MilestoneCollection.fromMilestone(
     tMilestoneModel,
     SyncStatus.pending,
-  );
-
-  final tMilestoneWithDrive = MilestoneModel(
-    id: 'ms-2',
-    userId: 'user-1',
-    title: 'Viaje memorable',
-    description: 'Un día genial',
-    participants: const [],
-    participantIds: const ['p-ana'],
-    media: const [],
-    eventDate: DateTime(2026, 4, 26),
-    locationName: 'Madrid',
-    latitude: 40.4168,
-    longitude: -3.7038,
-    categoryId: 'familia',
-    isPublic: false,
-    createdAt: DateTime(2026, 4, 26, 10),
-    driveFileId: 'drive-file-123',
-  );
-
-  final tCollectionWithDrive = MilestoneCollection.fromMilestone(
-    tMilestoneWithDrive,
-    SyncStatus.synced,
   );
 
   setUp(() {
@@ -391,10 +367,6 @@ void main() {
       verify(() => mockLocal.deleteById('ms-1')).called(1);
       verify(() => mockLocalMedia.deleteFolder(tDate, 'ms-1')).called(1);
       verifyNever(() => mockRemote.deleteMilestone(any()));
-      verifyNever(() => mockDrive.deleteFile(
-            fileId: any(named: 'fileId'),
-            accessToken: any(named: 'accessToken'),
-          ));
     });
 
     test('premium user: soft-deletes locally (sync purges remote later)', () async {
@@ -413,8 +385,10 @@ void main() {
       verifyNever(() => mockRemote.deleteMilestone(any()));
     });
 
-    test('premium user: soft-delete returns Right even if local throws', () async {
+    test('premium user: returns Left when local soft-delete throws', () async {
       stubPremium(true);
+      when(() => mockLocal.fetchById('ms-1'))
+          .thenAnswer((_) async => tCollection);
       when(() => mockLocal.deleteById('ms-1', softDelete: true))
           .thenThrow(Exception('local error'));
 
@@ -444,14 +418,16 @@ void main() {
       verifyNever(() => mockRemote.updateMilestone(any(), any()));
     });
 
-    test('premium online: updates local + remote, upserts as synced', () async {
+    test('premium user: updates local as pending without calling remote directly',
+        () async {
       stubPremium(true);
       when(() => mockLocal.fetchById('ms-1'))
           .thenAnswer((_) async => tCollection);
-      when(() => mockLocal.upsert(any()))
-          .thenAnswer((_) async => tCollection);
-      when(() => mockRemote.updateMilestone(any(), any()))
-          .thenAnswer((_) async => tMilestoneModel);
+      MilestoneCollection? captured;
+      when(() => mockLocal.upsert(any())).thenAnswer((inv) async {
+        captured = inv.positionalArguments[0] as MilestoneCollection;
+        return captured!;
+      });
 
       final result = await repository.updateMilestone(
         id: 'ms-1',
@@ -466,44 +442,21 @@ void main() {
       result.fold(
         (_) => fail('expected Right'),
         (m) {
-          expect(m.id, tMilestoneModel.id);
-          expect(m.title, tMilestoneModel.title);
-          expect(m.description, tMilestoneModel.description);
-          // Tras el remoto, dominio refleja el modelo devuelto por Supabase (stub).
-          expect(m.locationName, tMilestoneModel.locationName);
-          expect(m.latitude, tMilestoneModel.latitude);
-          expect(m.longitude, tMilestoneModel.longitude);
-          expect(m.participantIds, tMilestoneModel.participantIds);
+          expect(m.id, 'ms-1');
+          expect(m.title, 'Título');
+          expect(m.description, 'Relato actualizado.');
+          expect(m.locationName, 'Barcelona');
+          expect(m.latitude, 41.3851);
+          expect(m.longitude, 2.1734);
+          expect(m.isSynced, isFalse);
         },
       );
-      verify(() => mockRemote.updateMilestone('ms-1', any())).called(1);
+      expect(captured!.syncStatus, equals(SyncStatus.pending));
+      expect(captured!.isSynced, isFalse);
+      verifyNever(() => mockRemote.updateMilestone(any(), any()));
     });
 
-    test('update map has correct WKT longitude-first order', () async {
-      stubPremium(true);
-      when(() => mockLocal.fetchById('ms-1'))
-          .thenAnswer((_) async => tCollection);
-      when(() => mockLocal.upsert(any()))
-          .thenAnswer((_) async => tCollection);
-      Map<String, dynamic>? capturedData;
-      when(() => mockRemote.updateMilestone(any(), any()))
-          .thenAnswer((inv) async {
-        capturedData = inv.positionalArguments[1] as Map<String, dynamic>;
-        return tMilestoneModel;
-      });
-
-      await repository.updateMilestone(
-        id: 'ms-1',
-        title: 'Título',
-        description: 'WKT test.',
-        latitude: 40.4168,
-        longitude: -3.7038,
-      );
-
-      expect(capturedData!['location_coords'], equals('POINT(-3.7038 40.4168)'));
-    });
-
-    test('premium offline: saves locally as pending when remote throws', () async {
+    test('persists coordinates on local location embed on update', () async {
       stubPremium(true);
       when(() => mockLocal.fetchById('ms-1'))
           .thenAnswer((_) async => tCollection);
@@ -512,17 +465,20 @@ void main() {
         captured = inv.positionalArguments[0] as MilestoneCollection;
         return captured!;
       });
-      when(() => mockRemote.updateMilestone(any(), any()))
-          .thenThrow(Exception('Network error'));
 
-      final result = await repository.updateMilestone(
+      await repository.updateMilestone(
         id: 'ms-1',
         title: 'Título',
-        description: 'Offline update.',
+        description: 'Coords test.',
+        latitude: 40.4168,
+        longitude: -3.7038,
       );
 
-      expect(result.isRight(), isTrue);
-      expect(captured!.syncStatus, equals(SyncStatus.pending));
+      expect(captured!.latitude, closeTo(40.4168, 0.0001));
+      expect(captured!.longitude, closeTo(-3.7038, 0.0001));
+      expect(captured!.location?.latitude, closeTo(40.4168, 0.0001));
+      expect(captured!.location?.longitude, closeTo(-3.7038, 0.0001));
+      verifyNever(() => mockRemote.updateMilestone(any(), any()));
     });
 
     test('returns Left(DatabaseFailure) when item not found locally', () async {
