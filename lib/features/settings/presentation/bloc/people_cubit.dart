@@ -9,6 +9,7 @@ import '../../../../data/datasources/isar_milestone_datasource.dart';
 import '../../../../core/failures/failure.dart';
 import '../../../../core/notifiers/people_faces_revision_notifier.dart';
 import '../../../../core/utils/person_ui_filters.dart';
+import '../../../../core/utils/supabase_auth_helpers.dart';
 import '../../../../injection_container.dart';
 import '../../../../core/services/cloud_sync_service.dart';
 import '../../../../core/services/premium_service.dart';
@@ -109,7 +110,7 @@ class PeopleCubit extends Cubit<PeopleState> {
       return const Left(DatabaseFailure('No se encontró la persona.'));
     }
 
-    final authId = (Supabase.instance.client.auth.currentUser?.id ?? '').trim();
+    final authId = currentSupabaseAuthUserId();
     if (authId.isNotEmpty && (person.linkedUserId ?? '').trim() == authId) {
       return const Left(
         DatabaseFailure(

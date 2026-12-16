@@ -1,3 +1,4 @@
+import '../../../../core/utils/supabase_auth_helpers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -35,7 +36,7 @@ class _ManagePeopleRelationsTabState extends State<ManagePeopleRelationsTab> {
     var person = await personDs.getRootUser();
     if (person == null) {
       final userId =
-          (Supabase.instance.client.auth.currentUser?.id ?? '').trim();
+          currentSupabaseAuthUserId();
       if (userId.isNotEmpty) {
         person = await personDs.fetchByLinkedUserId(userId);
       }

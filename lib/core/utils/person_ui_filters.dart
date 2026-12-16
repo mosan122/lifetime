@@ -1,4 +1,4 @@
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'supabase_auth_helpers.dart';
 
 import '../../features/milestones/data/models/local/person_collection.dart';
 
@@ -7,7 +7,7 @@ import '../../features/milestones/data/models/local/person_collection.dart';
 List<PersonCollection> withoutLinkedCurrentUser(
   List<PersonCollection> people,
 ) {
-  final id = (Supabase.instance.client.auth.currentUser?.id ?? '').trim();
+  final id = currentSupabaseAuthUserId();
   if (id.isEmpty) return List<PersonCollection>.from(people);
   return people
       .where((p) => (p.linkedUserId ?? '').trim() != id)

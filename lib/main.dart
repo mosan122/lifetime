@@ -27,11 +27,13 @@ const _supabaseAnonKey = String.fromEnvironment(
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  await Supabase.initialize(
-    url: _supabaseUrl,
-    anonKey: _supabaseAnonKey,
-    authOptions: kSupabaseFlutterAuthOptions,
-  );
+  if (AppFlags.kIsCloudEnabled) {
+    await Supabase.initialize(
+      url: _supabaseUrl,
+      anonKey: _supabaseAnonKey,
+      authOptions: kSupabaseFlutterAuthOptions,
+    );
+  }
 
   await di.init();
 

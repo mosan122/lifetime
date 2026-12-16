@@ -7,7 +7,9 @@ import 'package:http/http.dart' as http;
 import 'package:isar/isar.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'core/config/app_flags.dart';
 import 'core/services/local_media_store.dart';
+import 'core/utils/supabase_auth_helpers.dart';
 import 'data/services/face_cropper_service_impl.dart';
 import 'domain/services/face_cropper_service.dart';
 import 'core/services/local_media_store_web.dart'
@@ -32,6 +34,7 @@ import 'core/constants/milestone_categories.dart';
 import 'core/notifiers/cloud_sync_activity_notifier.dart';
 import 'core/notifiers/people_faces_revision_notifier.dart';
 import 'core/services/local_user_settings_service.dart';
+import 'data/datasources/no_cloud_milestone_remote_datasource.dart';
 import 'data/datasources/google_drive_datasource.dart';
 import 'data/datasources/isar_milestone_datasource.dart';
 import 'data/datasources/milestone_remote_datasource.dart';
@@ -61,6 +64,7 @@ import 'features/milestones/data/models/local/saved_location_collection.dart';
 import 'features/profile/data/datasources/profile_remote_datasource.dart';
 import 'features/profile/data/datasources/user_profile_local_datasource.dart';
 import 'features/profile/data/models/local/user_profile_collection.dart';
+import 'features/profile/data/repositories/no_cloud_profile_repository.dart';
 import 'features/profile/data/repositories/profile_repository_impl.dart';
 import 'features/profile/domain/repositories/profile_repository.dart';
 import 'features/milestones/domain/usecases/create_milestone_usecase.dart';
@@ -90,7 +94,9 @@ Future<void> init() async {
   // ─── External ─────────────────────────────────────────────────────────────
   sl.registerLazySingleton<PeopleFacesRevisionNotifier>(
       PeopleFacesRevisionNotifier.new);
-  sl.registerLazySingleton<SupabaseClient>(() => Supabase.instance.client);
+  if (AppFlags.kIsCloudEnabled) {
+    sl.registerLazySingleton<SupabaseClient>(() => Supabase.instance.client);
+  }
   sl.registerLazySingleton<LocationService>(() => LocationServiceImpl());
   sl.registerLazySingleton<http.Client>(() => http.Client());
   sl.registerLazySingleton<LocalMediaStore>(
@@ -98,10 +104,12 @@ Future<void> init() async {
   );
   // google_sign_in v7 uses a singleton instance + explicit initialize().
   sl.registerLazySingleton<GoogleSignIn>(() => GoogleSignIn.instance);
-  await GoogleSignIn.instance.initialize(
-    serverClientId:
-        '242729475593-oc3pa4loinraaj19af4tali8kur61hqe.apps.googleusercontent.com',
-  );
+  if (AppFlags.kIsCloudEnabled) {
+    await GoogleSignIn.instance.initialize(
+      serverClientId:
+          '242729475593-oc3pa4loinraaj19af4tali8kur61hqe.apps.googleusercontent.com',
+    );
+  }
 
   // ─── Isar (local DB) — native only ───────────────────────────────────────
   if (!kIsWeb) {
@@ -302,7 +310,7 @@ Future<void> init() async {
       sl<SyncStatusCubit>(),
     ),
   );
-  if (sl.isRegistered<Isar>()) {
+  if (sl.isRegistered<Isar>() && AppFlags.kIsCloudEnabled) {
     sl.registerLazySingleton<SyncService>(
       () => SyncService(
         sl<SupabaseClient>(),
@@ -341,15 +349,29 @@ Future<void> init() async {
   );
 
   // ─── Data Sources ─────────────────────────────────────────────────────────
-  sl.registerLazySingleton<MilestoneRemoteDataSource>(
-    () => MilestoneRemoteDataSourceImpl(sl()),
-  );
-  sl.registerLazySingleton<AuthService>(
-    () => AuthService(sl<SupabaseClient>(), sl<GoogleSignIn>()),
-  );
-  sl.registerLazySingleton<ProfileRemoteDataSource>(
-    () => ProfileRemoteDataSourceImpl(sl()),
-  );
+  if (AppFlags.kIsCloudEnabled) {
+    sl.registerLazySingleton<MilestoneRemoteDataSource>(
+      () => MilestoneRemoteDataSourceImpl(sl<SupabaseClient>()),
+    );
+  } else {
+    sl.registerLazySingleton<MilestoneRemoteDataSource>(
+      NoCloudMilestoneRemoteDataSource.new,
+    );
+  }
+  if (AppFlags.kIsCloudEnabled) {
+    sl.registerLazySingleton<AuthService>(
+      () => AuthService(sl<SupabaseClient>(), sl<GoogleSignIn>()),
+    );
+  }
+  if (AppFlags.kIsCloudEnabled) {
+    sl.registerLazySingleton<ProfileRemoteDataSource>(
+      () => ProfileRemoteDataSourceImpl(sl<SupabaseClient>()),
+    );
+  } else {
+    sl.registerLazySingleton<ProfileRemoteDataSource>(
+      NoCloudProfileRemoteDataSource.new,
+    );
+  }
   sl.registerLazySingleton<GoogleDriveDataSource>(
     () => GoogleDriveDataSourceImpl(sl()),
   );
@@ -360,7 +382,7 @@ Future<void> init() async {
       sl<IsarMilestoneDataSource>(),
       sl<MilestoneRemoteDataSource>(),
       sl<PremiumService>(),
-      () => Supabase.instance.client.auth.currentUser?.id ?? '',
+      currentSupabaseAuthUserId,
       sl<LocalMediaStore>(),
       sl<IsarPersonDataSource>(),
       sl<IsarCategoryDataSource>(),
@@ -369,18 +391,24 @@ Future<void> init() async {
       sl<PersonGroupLocalDataSource>(),
     ),
   );
-  sl.registerLazySingleton<AuthRepository>(
-    () => AuthRepositoryImpl(sl<AuthService>()),
-  );
-  sl.registerLazySingleton<ProfileRepository>(
-    () => ProfileRepositoryImpl(
-      sl(),
-      sl(),
-      sl<IsarPersonDataSource>(),
-      sl<UserProfileLocalDataSource>(),
-      sl<PeopleFacesRevisionNotifier>(),
-    ),
-  );
+  if (AppFlags.kIsCloudEnabled) {
+    sl.registerLazySingleton<AuthRepository>(
+      () => AuthRepositoryImpl(sl<AuthService>()),
+    );
+  }
+  if (AppFlags.kIsCloudEnabled) {
+    sl.registerLazySingleton<ProfileRepository>(
+      () => ProfileRepositoryImpl(
+        sl<ProfileRemoteDataSource>(),
+        sl<SupabaseClient>(),
+        sl<IsarPersonDataSource>(),
+        sl<UserProfileLocalDataSource>(),
+        sl<PeopleFacesRevisionNotifier>(),
+      ),
+    );
+  } else {
+    sl.registerLazySingleton<ProfileRepository>(NoCloudProfileRepository.new);
+  }
   sl.registerLazySingleton<DriveRepository>(
     () => DriveRepositoryImpl(sl()),
   );
@@ -439,10 +467,10 @@ Future<void> init() async {
   );
   sl.registerFactory<AuthCubit>(
     () => AuthCubit(
-      sl<AuthRepository>(),
+      sl.isRegistered<AuthRepository>() ? sl<AuthRepository>() : null,
       sl<PremiumService>(),
       sl<ProfileRepository>(),
-      sl<SupabaseClient>(),
+      AppFlags.kIsCloudEnabled ? sl<SupabaseClient>() : null,
       sl<AuthLocalPersistence>(),
       sl<UserProfileLocalDataSource>(),
       sl<GoogleDriveReauthBridge>(),

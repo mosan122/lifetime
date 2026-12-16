@@ -169,3 +169,39 @@ class ProfileRemoteDataSourceImpl implements ProfileRemoteDataSource {
     );
   }
 }
+
+/// Stub para MVP local: no consulta Supabase.
+class NoCloudProfileRemoteDataSource implements ProfileRemoteDataSource {
+  @override
+  Future<bool> fetchIsPremium(String userId) async => false;
+
+  @override
+  Future<String?> fetchUserIdByEmail(String email) async => null;
+
+  @override
+  Future<bool> upsertProfileAfterLogin({
+    required String userId,
+    required String email,
+    required DateTime lastConnection,
+  }) async =>
+      false;
+
+  @override
+  Future<Map<String, dynamic>?> fetchProfileRow(String userId) async => null;
+
+  @override
+  Future<void> updateProfileFields({
+    required String userId,
+    required String displayName,
+    String? firstName,
+    String? lastName,
+    DateTime? birthDate,
+    String? avatarUrl,
+  }) async {}
+
+  @override
+  Future<void> updateIsPremium({
+    required String userId,
+    required bool isPremium,
+  }) async {}
+}

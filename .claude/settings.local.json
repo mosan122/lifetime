@@ -13,7 +13,12 @@
       "Read(//mnt/c/flutter/flutter/bin/cache/dart-sdk/bin/**)",
       "Read(//mnt/c/flutter/flutter/bin/**)",
       "Bash(git add *)",
-      "Bash(git commit *)"
+      "Bash(git commit *)",
+      "Bash(git -C /mnt/c/Users/fernando/Proyectos/LifeTime diff a75f111..49ff10d -- lib/injection_container.dart)",
+      "Bash(grep -v \"export_cubit\\\\|blocTest\\\\|Error\\\\|^$\")",
+      "Bash(git push *)",
+      "Bash(grep -E \"\\\\.\\(dart\\)$\")",
+      "Bash(flutter analyze *)"
     ]
   }
 }

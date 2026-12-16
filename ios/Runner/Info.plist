@@ -57,10 +57,10 @@
 			<key>CFBundleTypeRole</key>
 			<string>Editor</string>
 			<key>CFBundleURLName</key>
-			<string>com.mosan.lifetime</string>
+			<string>com.mosansoft.lifetime</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>com.mosan.lifetime</string>
+				<string>com.mosansoft.lifetime</string>
 			</array>
 		</dict>
 	</array>

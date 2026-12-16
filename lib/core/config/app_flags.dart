@@ -15,5 +15,5 @@ class AppFlags {
 
   /// Muestra herramientas de desarrollo (p. ej. generar datos de demostración
   /// en Ajustes). Debe quedar en `false` para builds de producción.
-  static const bool kEnableDevSeed = true;
+  static const bool kEnableDevSeed = false;
 }

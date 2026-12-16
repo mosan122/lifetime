@@ -9,6 +9,7 @@ import 'package:gotrue/gotrue.dart' as gotrue;
 import 'package:supabase_flutter/supabase_flutter.dart' hide AuthState, AuthUser;
 
 import '../../../../core/failures/failure.dart';
+import '../../../../core/config/app_flags.dart';
 import '../../../../core/services/google_drive_reauth_bridge.dart';
 import '../../../../core/services/google_sign_in_silent.dart';
 import '../../../../core/services/premium_service.dart';
@@ -27,24 +28,35 @@ part 'auth_state.dart';
 
 class AuthCubit extends Cubit<AuthState> {
   AuthCubit(
-    this._authRepository,
+    AuthRepository? authRepository,
     this._premiumService,
     this._profileRepository,
-    this._supabase,
+    SupabaseClient? supabase,
     this._persistence,
     this._userProfileLocal,
     this._driveReauthBridge,
-  ) : super(const AuthUnauthenticated()) {
+  )  : _authRepository = authRepository,
+        _supabase = supabase,
+        super(const AuthUnauthenticated()) {
     _driveReauthBridge.onReauthRequired = markRequiresGoogleReauth;
   }
 
-  final AuthRepository _authRepository;
+  final AuthRepository? _authRepository;
   final PremiumService _premiumService;
   final ProfileRepository _profileRepository;
-  final SupabaseClient _supabase;
+  final SupabaseClient? _supabase;
   final AuthLocalPersistence _persistence;
   final UserProfileLocalDataSource _userProfileLocal;
   final GoogleDriveReauthBridge _driveReauthBridge;
+
+  AuthRepository _requireAuthRepository() {
+    final repo = _authRepository;
+    if (repo == null) {
+      throw StateError('Auth no disponible en modo local');
+    }
+    return repo;
+  }
+
 
   StreamSubscription<gotrue.AuthState>? _authSub;
 
@@ -115,7 +127,7 @@ class AuthCubit extends Cubit<AuthState> {
       return const Left(AuthFailure('No autenticado'));
     }
 
-    final result = await _authRepository.linkGoogleAccountForDrive();
+    final result = await _requireAuthRepository().linkGoogleAccountForDrive();
     return await result.fold<Future<Either<Failure, Unit>>>(
       (f) async => Left(f),
       (email) async {
@@ -147,7 +159,7 @@ class AuthCubit extends Cubit<AuthState> {
   void listenToSupabaseAuth() {
     _authSub?.cancel();
     _authSub =
-        _supabase.auth.onAuthStateChange.listen((gotrue.AuthState data) async {
+        _supabase!.auth.onAuthStateChange.listen((gotrue.AuthState data) async {
       switch (data.event) {
         case gotrue.AuthChangeEvent.initialSession:
         case gotrue.AuthChangeEvent.userUpdated:
@@ -185,7 +197,7 @@ class AuthCubit extends Cubit<AuthState> {
   }
 
   Future<void> checkCurrentUser() async {
-    final supa = _supabase.auth.currentUser;
+    final supa = _supabase?.auth.currentUser;
     if (supa != null) {
       await _syncFromRemoteSession();
       return;
@@ -221,7 +233,7 @@ class AuthCubit extends Cubit<AuthState> {
   }
 
   Future<void> _syncFromRemoteSession() async {
-    final user = _supabase.auth.currentUser;
+    final user = _supabase?.auth.currentUser;
     if (user == null) {
       emit(const AuthUnauthenticated());
       return;
@@ -231,7 +243,7 @@ class AuthCubit extends Cubit<AuthState> {
       return;
     }
     await _finalizeAuthenticatedFlow(
-      await _authRepository.loadVerifiedUserFromSession(),
+      await _requireAuthRepository().loadVerifiedUserFromSession(),
     );
   }
 
@@ -243,7 +255,7 @@ class AuthCubit extends Cubit<AuthState> {
       return;
     }
 
-    final supaId = _supabase.auth.currentUser?.id;
+    final supaId = _supabase?.auth.currentUser?.id;
     final hadCachedBefore = (await _persistence.read()) != null;
 
     if (supaId != null) {
@@ -403,11 +415,11 @@ class AuthCubit extends Cubit<AuthState> {
     required String email,
     required String password,
   }) {
-    return _authRepository.registerWithEmail(email: email, password: password);
+    return _requireAuthRepository().registerWithEmail(email: email, password: password);
   }
 
   Future<Either<Failure, Unit>> resendSignupEmail(String email) {
-    return _authRepository.resendSignupEmail(email);
+    return _requireAuthRepository().resendSignupEmail(email);
   }
 
   Future<void> loginWithEmail({
@@ -415,7 +427,7 @@ class AuthCubit extends Cubit<AuthState> {
     required String password,
   }) async {
     emit(const AuthAuthenticating());
-    final result = await _authRepository.loginWithEmail(
+    final result = await _requireAuthRepository().loginWithEmail(
       email: email,
       password: password,
     );
@@ -435,19 +447,19 @@ class AuthCubit extends Cubit<AuthState> {
 
   Future<void> signInWithGoogle() async {
     emit(const AuthAuthenticating());
-    final launched = await _authRepository.beginGoogleOAuth();
+    final launched = await _requireAuthRepository().beginGoogleOAuth();
     await launched.fold(
       (f) async => emit(AuthUnauthenticated(error: f.message)),
       (_) async {},
     );
     if (state is AuthUnauthenticated) return;
 
-    final waited = await _authRepository.waitForOAuthSessionVerified();
+    final waited = await _requireAuthRepository().waitForOAuthSessionVerified();
     await waited.fold(
       (f) async => emit(AuthUnauthenticated(error: f.message)),
       (_) async {
         await _finalizeAuthenticatedFlow(
-          await _authRepository.loadVerifiedUserFromSession(),
+          await _requireAuthRepository().loadVerifiedUserFromSession(),
         );
       },
     );
@@ -455,7 +467,7 @@ class AuthCubit extends Cubit<AuthState> {
 
   Future<void> signInWithApple() async {
     emit(const AuthAuthenticating());
-    final result = await _authRepository.signInWithAppleNative();
+    final result = await _requireAuthRepository().signInWithAppleNative();
     await result.fold(
       (f) async => emit(AuthUnauthenticated(error: f.message)),
       (user) async => _finalizeAuthenticatedFlow(user),
@@ -464,26 +476,26 @@ class AuthCubit extends Cubit<AuthState> {
 
   Future<void> signInWithAppleOAuth() async {
     emit(const AuthAuthenticating());
-    final launched = await _authRepository.beginAppleOAuth();
+    final launched = await _requireAuthRepository().beginAppleOAuth();
     await launched.fold(
       (f) async => emit(AuthUnauthenticated(error: f.message)),
       (_) async {},
     );
     if (state is AuthUnauthenticated) return;
 
-    final waited = await _authRepository.waitForOAuthSessionVerified();
+    final waited = await _requireAuthRepository().waitForOAuthSessionVerified();
     await waited.fold(
       (f) async => emit(AuthUnauthenticated(error: f.message)),
       (_) async {
         await _finalizeAuthenticatedFlow(
-          await _authRepository.loadVerifiedUserFromSession(),
+          await _requireAuthRepository().loadVerifiedUserFromSession(),
         );
       },
     );
   }
 
   Future<void> signOut() async {
-    await _authRepository.signOut();
+    await _requireAuthRepository().signOut();
     await _persistence.clear();
     emit(const AuthUnauthenticated());
   }
