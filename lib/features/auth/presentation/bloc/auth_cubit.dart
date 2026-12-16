@@ -9,7 +9,6 @@ import 'package:gotrue/gotrue.dart' as gotrue;
 import 'package:supabase_flutter/supabase_flutter.dart' hide AuthState, AuthUser;
 
 import '../../../../core/failures/failure.dart';
-import '../../../../core/config/app_flags.dart';
 import '../../../../core/services/google_drive_reauth_bridge.dart';
 import '../../../../core/services/google_sign_in_silent.dart';
 import '../../../../core/services/premium_service.dart';

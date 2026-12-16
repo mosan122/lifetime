@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -49,6 +51,33 @@ class _ProfilePageState extends State<ProfilePage> {
     );
   }
 
+  Future<void> _submitProfile(
+    UserProfileDetails details,
+    Uint8List? newAvatarBytes,
+  ) async {
+    setState(() => _saving = true);
+    final result = await context.read<AuthCubit>().saveUserProfile(
+          details: details,
+          newAvatarBytes: newAvatarBytes,
+        );
+    if (!mounted) return;
+    setState(() => _saving = false);
+    await result.fold<Future<void>>(
+      (failure) async {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(failure.message)),
+        );
+      },
+      (_) async {
+        await _load();
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Perfil actualizado')),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -70,32 +99,7 @@ class _ProfilePageState extends State<ProfilePage> {
                           submitLabel: 'Guardar cambios',
                           isBusy: _saving,
                           shrinkWrap: true,
-                          onSubmit: (d, bytes) async {
-                            setState(() => _saving = true);
-                            final r =
-                                await context.read<AuthCubit>().saveUserProfile(
-                                      details: d,
-                                      newAvatarBytes: bytes,
-                                    );
-                            if (!mounted) return;
-                            setState(() => _saving = false);
-                            await r.fold<Future<void>>(
-                              (f) async {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(content: Text(f.message)),
-                                );
-                              },
-                              (_) async {
-                                await _load();
-                                if (!mounted) return;
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text('Perfil actualizado'),
-                                  ),
-                                );
-                              },
-                            );
-                          },
+                          onSubmit: _submitProfile,
                         ),
                         const Divider(height: 1),
                         const SettingsSectionHeader(label: 'Plan'),

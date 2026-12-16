@@ -98,7 +98,7 @@ class StorageMetricsService {
     try {
       final dir = await getApplicationDocumentsDirectory();
       if (!dir.existsSync()) return 0;
-      return compute(directorySizeFromPath, dir.path);
+      return await compute(directorySizeFromPath, dir.path);
     } catch (_) {
       return 0;
     }

@@ -8,7 +8,6 @@ import 'package:photo_view/photo_view_gallery.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:video_player/video_player.dart';
 
-import '../../../../core/constants/milestone_categories.dart';
 import '../../../../core/notifiers/people_faces_revision_notifier.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/milestone_display_helpers.dart';
@@ -433,7 +432,7 @@ class _MilestoneLocationRow extends StatelessWidget {
       ],
     );
 
-    if (!hasCoords || lat == null || lon == null) return child;
+    if (!hasCoords) return child;
 
     final latitude = lat;
     final longitude = lon;

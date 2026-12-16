@@ -1,7 +1,6 @@
 import '../../../../core/utils/supabase_auth_helpers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../../injection_container.dart';
 import '../../../milestones/data/datasources/isar_person_datasource.dart';

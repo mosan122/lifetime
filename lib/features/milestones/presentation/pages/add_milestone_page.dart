@@ -126,7 +126,6 @@ class _CreateMilestoneViewState extends State<_CreateMilestoneView> {
   final List<_SelectedMedia> _selectedMedia = [];
   MilestoneLocationData? _pickedPlace;
   int? _savedLocationId;
-  bool _savePlaceToMyPlaces = false;
   int? _importingImagesTotal;
   int _importingImagesDone = 0;
 
@@ -601,14 +600,12 @@ class _CreateMilestoneViewState extends State<_CreateMilestoneView> {
                                   setState(() {
                                     _pickedPlace = result.place;
                                     _savedLocationId = result.savedLocationId;
-                                    _savePlaceToMyPlaces = false;
                                   });
                                 }
                               },
                               onClear: () => setState(() {
                                 _pickedPlace = null;
                                 _savedLocationId = null;
-                                _savePlaceToMyPlaces = false;
                               }),
                             ),
                             const SizedBox(height: 8),
@@ -681,7 +678,6 @@ class _EditMilestoneViewState extends State<_EditMilestoneView> {
   bool _loadingCategories = true;
   MilestoneLocationData? _pickedPlace;
   int? _savedLocationId;
-  bool _savePlaceToMyPlaces = false;
   final _placeAutocomplete = PlaceAutocompleteService();
   late final String _initialLocationText;
   late final double? _initialLat;
@@ -1170,14 +1166,12 @@ class _EditMilestoneViewState extends State<_EditMilestoneView> {
                                   setState(() {
                                     _pickedPlace = result.place;
                                     _savedLocationId = result.savedLocationId;
-                                    _savePlaceToMyPlaces = false;
                                   });
                                 }
                               },
                               onClear: () => setState(() {
                                 _pickedPlace = null;
                                 _savedLocationId = null;
-                                _savePlaceToMyPlaces = false;
                               }),
                             ),
                             const SizedBox(height: 8),
@@ -2357,7 +2351,7 @@ class _MilestoneLocationRow extends StatelessWidget {
     final theme = Theme.of(context);
     final hasValue = v != null && v.name.trim().isNotEmpty;
 
-    final subtitle = hasValue && (v!.city ?? '').trim().isNotEmpty
+    final subtitle = hasValue && (v.city ?? '').trim().isNotEmpty
         ? v.city!.trim()
         : null;
 
@@ -2388,7 +2382,7 @@ class _MilestoneLocationRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    hasValue ? v!.name : 'Añadir ubicación',
+                    hasValue ? v.name : 'Añadir ubicación',
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodyMedium?.copyWith(

@@ -12,7 +12,6 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../core/failures/failure.dart';
 import '../../../../core/notifiers/people_faces_revision_notifier.dart';
 import '../../../milestones/data/datasources/isar_person_datasource.dart';
-import '../../../milestones/data/models/local/person_collection.dart';
 import '../../domain/entities/user_profile_details.dart';
 import '../../domain/repositories/profile_repository.dart';
 import '../datasources/profile_remote_datasource.dart';

@@ -21,7 +21,7 @@ class AuthRepositoryImpl implements AuthRepository {
       await _auth.registerWithEmail(email: email, password: password);
       return const Right(unit);
     } on AuthException catch (e) {
-      return Left(AuthFailure(e.message ?? '', e.code));
+      return Left(AuthFailure(e.message, e.code));
     } catch (e) {
       return Left(AuthFailure(e.toString()));
     }
@@ -33,7 +33,7 @@ class AuthRepositoryImpl implements AuthRepository {
       await _auth.resendSignupEmail(email);
       return const Right(unit);
     } on AuthException catch (e) {
-      return Left(AuthFailure(e.message ?? '', e.code));
+      return Left(AuthFailure(e.message, e.code));
     } catch (e) {
       return Left(AuthFailure(e.toString()));
     }
@@ -62,7 +62,7 @@ class AuthRepositoryImpl implements AuthRepository {
           ),
         );
       }
-      return Left(AuthFailure(e.message ?? '', e.code));
+      return Left(AuthFailure(e.message, e.code));
     } catch (e) {
       return Left(AuthFailure(e.toString()));
     }
@@ -117,11 +117,11 @@ class AuthRepositoryImpl implements AuthRepository {
       if (e.code == AuthorizationErrorCode.canceled) {
         return const Left(AuthFailure('Inicio de sesión cancelado'));
       }
-      return Left(AuthFailure(e.message ?? ''));
+      return Left(AuthFailure(e.message));
     } on UnsupportedError catch (e) {
       return Left(AuthFailure(e.message ?? ''));
     } on AuthException catch (e) {
-      return Left(AuthFailure(e.message ?? '', e.code));
+      return Left(AuthFailure(e.message, e.code));
     } catch (e) {
       return Left(AuthFailure(e.toString()));
     }

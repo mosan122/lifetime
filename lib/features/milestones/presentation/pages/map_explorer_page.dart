@@ -4,7 +4,6 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/map_location_helpers.dart';
-import '../../../../core/utils/milestone_display_helpers.dart';
 import '../../../../domain/entities/milestone.dart';
 import '../../../../injection_container.dart';
 import '../../../auth/presentation/bloc/auth_cubit.dart';

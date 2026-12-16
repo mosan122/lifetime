@@ -57,7 +57,7 @@ class PlaceAutocompleteService {
         // ignore parsing failures; keep nulls
       }
 
-      final name = (p.displayName ?? q).trim();
+      final name = p.displayName.trim();
       return MilestoneLocationData(
         name: name.isEmpty ? q : name,
         city: (city?.trim().isEmpty ?? true) ? null : city?.trim(),
