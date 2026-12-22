@@ -7,8 +7,20 @@ class AppTheme {
   static const Color cream = Color(0xFFF5F5DC);
   static const Color navy = Color(0xFF000080);
   static const Color divider = Color(0xFFD4D4B8);
+  static const Color card = Color(0xFFFAFAE8);
   static const Color _textDark = Color(0xFF1C1C1E);
   static const Color _textMuted = Color(0xFF6B6B6B);
+
+  static const double spaceXs = 4;
+  static const double spaceSm = 8;
+  static const double spaceMd = 16;
+  static const double spaceLg = 24;
+  static const double spaceXl = 32;
+
+  static const double radiusSm = 8;
+  static const double radiusMd = 12;
+  static const double radiusLg = 16;
+  static const double radiusSheet = 18;
 
   /// Sombra estándar para tarjetas y marcadores en el mapa.
   static const BoxShadow cardShadow = BoxShadow(
@@ -93,10 +105,10 @@ class AppTheme {
       ),
       dividerTheme: const DividerThemeData(color: divider, thickness: 1),
       cardTheme: const CardThemeData(
-        color: Color(0xFFFAFAE8),
+        color: card,
         elevation: 0,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.all(Radius.circular(8)),
+          borderRadius: BorderRadius.all(Radius.circular(radiusSm)),
           side: BorderSide(color: divider),
         ),
       ),
@@ -106,6 +118,50 @@ class AppTheme {
         backgroundColor: navy,
         foregroundColor: Colors.white,
         elevation: 2,
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: cream,
+        modalBackgroundColor: cream,
+        surfaceTintColor: Colors.transparent,
+        dragHandleColor: navy,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(radiusSheet),
+          ),
+        ),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: cream,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(radiusMd),
+        ),
+        titleTextStyle: serifDisplay(
+          color: navy,
+          fontSize: 22,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: cream,
+        indicatorColor: navy.withValues(alpha: 0.14),
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        labelTextStyle: WidgetStateProperty.resolveWith((states) {
+          final selected = states.contains(WidgetState.selected);
+          return TextStyle(
+            fontSize: 12,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+            color: selected ? navy : _textMuted,
+          );
+        }),
+        iconTheme: WidgetStateProperty.resolveWith((states) {
+          final selected = states.contains(WidgetState.selected);
+          return IconThemeData(
+            color: selected ? navy : _textMuted,
+            size: 24,
+          );
+        }),
       ),
     );
   }

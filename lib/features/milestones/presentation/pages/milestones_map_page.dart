@@ -50,7 +50,8 @@ class _MilestonesMapPageState extends State<MilestonesMapPage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Mapa de Hitos'),
+        automaticallyImplyLeading: false,
+        title: const Text('Mapa'),
         actions: [
           IconButton(
             icon: const Icon(Icons.my_location),

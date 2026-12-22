@@ -9,7 +9,7 @@ import '../../../../domain/services/face_cropper_service.dart';
 import '../../../../injection_container.dart';
 import '../../../milestones/data/datasources/isar_person_datasource.dart';
 import '../../../milestones/data/models/local/person_collection.dart';
-import '../../../milestones/presentation/pages/timeline_page.dart';
+import '../../../home/presentation/pages/main_shell_page.dart';
 import '../../../milestones/presentation/widgets/face_source_bottom_sheet.dart';
 
 /// Onboarding 100% local: sustituye al login clásico cuando la nube está
@@ -115,7 +115,7 @@ class _LocalOnboardingViewState extends State<LocalOnboardingView> {
 
     if (!mounted) return;
     Navigator.of(context).pushReplacement(
-      MaterialPageRoute<void>(builder: (_) => const TimelinePage()),
+      MaterialPageRoute<void>(builder: (_) => const MainShellPage()),
     );
   }
 

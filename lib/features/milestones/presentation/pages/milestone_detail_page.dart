@@ -11,6 +11,7 @@ import 'package:video_player/video_player.dart';
 import '../../../../core/notifiers/people_faces_revision_notifier.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/milestone_display_helpers.dart';
+import '../../../../core/utils/milestone_ownership.dart';
 import '../../../../domain/entities/media_item.dart';
 import '../../../../domain/entities/milestone.dart';
 import '../../../../injection_container.dart';
@@ -201,9 +202,10 @@ class _DetailScaffoldState extends State<_DetailScaffold> {
 
   Widget _buildAppBar(BuildContext context) {
     final authState = context.read<AuthCubit>().state;
-    final currentUserId =
-        authState is AuthAuthenticated ? authState.user.id : null;
-    final isOwner = currentUserId == _milestone.userId;
+    final isOwner = canDeleteMilestone(
+      milestoneUserId: _milestone.userId,
+      authState: authState,
+    );
     final isDeleting =
         context.watch<DeleteMilestoneCubit>().state is DeleteMilestoneDeleting;
 
@@ -221,15 +223,16 @@ class _DetailScaffoldState extends State<_DetailScaffold> {
       automaticallyImplyLeading: false,
       leading: _CircleButton(
         icon: Icons.arrow_back,
+        tooltip: 'Volver',
         onPressed: () => Navigator.pop(context),
       ),
       actions: [
         const AppBarCloudSyncIndicator(iconColor: Colors.white),
-        IconButton(
+        _CircleButton(
+          icon: Icons.edit,
           tooltip: 'Editar',
-          icon: const Icon(Icons.edit, color: Colors.white),
           onPressed: isDeleting
-              ? null
+              ? () {}
               : () async {
                   final result = await Navigator.push<bool>(
                     context,
@@ -242,16 +245,15 @@ class _DetailScaffoldState extends State<_DetailScaffold> {
                   }
                 },
         ),
-        if (isOwner) ...[
+        if (isOwner)
           _CircleButton(
             icon: Icons.delete_outline,
-            onPressed: isDeleting
-                ? () {}
-                : () => _confirmDelete(context),
+            tooltip: 'Borrar',
+            onPressed: isDeleting ? () {} : () => _confirmDelete(context),
           ),
-        ],
         _CircleButton(
           icon: Icons.share_outlined,
+          tooltip: 'Compartir',
           onPressed: () => SharePlus.instance.share(
             ShareParams(
               text: MilestoneDetailPage.formatForSharing(_milestone),
@@ -259,12 +261,24 @@ class _DetailScaffoldState extends State<_DetailScaffold> {
             ),
           ),
         ),
-        const SizedBox(width: 8),
+        const SizedBox(width: AppTheme.spaceSm),
       ],
       flexibleSpace: FlexibleSpaceBar(
         collapseMode: CollapseMode.parallax,
         background: hasMediaItems
-            ? _FirstLocalMediaHeader(milestone: _milestone)
+            ? _FirstLocalMediaHeader(
+                milestone: _milestone,
+                onOpen: () {
+                  final cover = milestoneClampedGalleryCoverIndex(_milestone);
+                  _openMilestoneMediaGallery(
+                    context,
+                    milestoneId: _milestone.id,
+                    items: _milestone.mediaItems,
+                    initialIndex: cover,
+                    galleryCoverIndex: cover,
+                  );
+                },
+              )
             : _hasDriveHeaderImage
                 ? Stack(
                     fit: StackFit.expand,
@@ -557,7 +571,7 @@ class _SemanticChips extends StatelessWidget {
           ),
           const SizedBox(height: 16),
         ],
-        if (mediaItems.isNotEmpty) ...[
+        if (mediaItems.length > 1) ...[
           _BodyMediaGallery(milestone: milestone),
           const SizedBox(height: 16),
         ],
@@ -693,21 +707,29 @@ class _Chip extends StatelessWidget {
 class _CircleButton extends StatelessWidget {
   final IconData icon;
   final VoidCallback onPressed;
-  const _CircleButton({required this.icon, required this.onPressed});
+  final String tooltip;
+  const _CircleButton({
+    required this.icon,
+    required this.onPressed,
+    required this.tooltip,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.all(8),
-      child: Material(
-        color: Colors.black38,
-        borderRadius: BorderRadius.circular(20),
-        child: InkWell(
+    return Tooltip(
+      message: tooltip,
+      child: Padding(
+        padding: const EdgeInsets.all(AppTheme.spaceSm),
+        child: Material(
+          color: Colors.black38,
           borderRadius: BorderRadius.circular(20),
-          onTap: onPressed,
-          child: Padding(
-            padding: const EdgeInsets.all(6),
-            child: Icon(icon, color: Colors.white, size: 22),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(20),
+            onTap: onPressed,
+            child: Padding(
+              padding: const EdgeInsets.all(6),
+              child: Icon(icon, color: Colors.white, size: 22),
+            ),
           ),
         ),
       ),
@@ -737,7 +759,11 @@ class _GradientScrim extends StatelessWidget {
 
 class _FirstLocalMediaHeader extends StatelessWidget {
   final Milestone milestone;
-  const _FirstLocalMediaHeader({required this.milestone});
+  final VoidCallback onOpen;
+  const _FirstLocalMediaHeader({
+    required this.milestone,
+    required this.onOpen,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -746,19 +772,22 @@ class _FirstLocalMediaHeader extends StatelessWidget {
 
     final coverIdx = milestoneClampedGalleryCoverIndex(milestone);
     final cover = items[coverIdx];
-    return SafeArea(
-      bottom: false,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          Hero(
-            tag: MilestoneDetailPage.heroTag(milestone.id),
-            child: LocalMediaThumb(item: cover, fit: BoxFit.cover),
-          ),
-          const Positioned.fill(
-            child: IgnorePointer(child: _GradientScrim()),
-          ),
-        ],
+    return GestureDetector(
+      onTap: onOpen,
+      child: SafeArea(
+        bottom: false,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Hero(
+              tag: MilestoneDetailPage.heroTag(milestone.id),
+              child: LocalMediaThumb(item: cover, fit: BoxFit.cover),
+            ),
+            const Positioned.fill(
+              child: IgnorePointer(child: _GradientScrim()),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -774,10 +803,15 @@ class _BodyMediaGallery extends StatelessWidget {
     final items = milestone.mediaItems;
     final milestoneId = milestone.id;
     final coverIdx = milestoneClampedGalleryCoverIndex(milestone);
-    final n = items.length;
-    final hasOverflow = n > _kBodyGalleryMaxCells;
-    final itemCount = hasOverflow ? _kBodyGalleryMaxCells : n;
-    final extraShown = hasOverflow ? n - (_kBodyGalleryMaxCells - 1) : 0;
+    final indices = <int>[
+      for (var i = 0; i < items.length; i++)
+        if (i != coverIdx) i,
+    ];
+    if (indices.isEmpty) return const SizedBox.shrink();
+    final hasOverflow = indices.length > _kBodyGalleryMaxCells;
+    final itemCount = hasOverflow ? _kBodyGalleryMaxCells : indices.length;
+    final extraShown =
+        hasOverflow ? indices.length - (_kBodyGalleryMaxCells - 1) : 0;
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(12),
@@ -809,7 +843,7 @@ class _BodyMediaGallery extends StatelessWidget {
                     context,
                     milestoneId: milestoneId,
                     items: items,
-                    initialIndex: _kBodyGalleryMaxCells - 1,
+                    initialIndex: indices[_kBodyGalleryMaxCells - 1],
                     galleryCoverIndex: coverIdx,
                   ),
                 );
@@ -817,9 +851,8 @@ class _BodyMediaGallery extends StatelessWidget {
               return _MediaGridTile(
                 milestoneId: milestoneId,
                 items: items,
-                index: i,
+                index: indices[i],
                 galleryCoverIndex: coverIdx,
-                isTimelineCover: i == coverIdx,
               );
             },
           ),
@@ -834,19 +867,16 @@ class _MediaGridTile extends StatelessWidget {
   final List<MediaItem> items;
   final int index;
   final int galleryCoverIndex;
-  final bool isTimelineCover;
 
   const _MediaGridTile({
     required this.milestoneId,
     required this.items,
     required this.index,
     required this.galleryCoverIndex,
-    required this.isTimelineCover,
   });
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final item = items[index];
     final heroTag = MilestoneDetailPage.heroMediaTag(
       milestoneId,
@@ -861,12 +891,10 @@ class _MediaGridTile extends StatelessWidget {
         fit: StackFit.expand,
         children: [
           Positioned.fill(
-            child: isTimelineCover
-                ? LocalMediaThumb(item: item)
-                : Hero(
-                    tag: heroTag,
-                    child: LocalMediaThumb(item: item),
-                  ),
+            child: Hero(
+              tag: heroTag,
+              child: LocalMediaThumb(item: item),
+            ),
           ),
           if (isVideo)
             Center(
@@ -880,29 +908,6 @@ class _MediaGridTile extends StatelessWidget {
                   Icons.play_arrow,
                   color: Colors.white,
                   size: 32,
-                ),
-              ),
-            ),
-          if (isTimelineCover)
-            Positioned(
-              left: 4,
-              bottom: 4,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: AppTheme.navy.withValues(alpha: 0.88),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                  child: Text(
-                    'Timeline',
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: AppTheme.cream,
-                      fontSize: 9,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
                 ),
               ),
             ),
