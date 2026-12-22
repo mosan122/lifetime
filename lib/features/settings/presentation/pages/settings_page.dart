@@ -32,6 +32,7 @@ import 'storage_usage_page.dart';
 import '../../../milestones/presentation/widgets/person_avatar_badge.dart'
     show PersonCircleAvatar, faceImageWidgetCacheKey;
 import '../../../profile/presentation/pages/local_user_profile_page.dart';
+import '../../../profile/presentation/widgets/profile_timeline_hint.dart';
 import '../../../profile/presentation/pages/profile_page.dart';
 import '../bloc/export_cubit.dart';
 import '../bloc/import_cubit.dart';
@@ -939,8 +940,21 @@ class _ExportTile extends StatelessWidget {
   }
 }
 
-class _LocalProfileTile extends StatelessWidget {
+class _LocalProfileTile extends StatefulWidget {
   const _LocalProfileTile();
+
+  @override
+  State<_LocalProfileTile> createState() => _LocalProfileTileState();
+}
+
+class _LocalProfileTileState extends State<_LocalProfileTile> {
+  late Future<PersonCollection?> _rootFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _rootFuture = sl<IsarPersonDataSource>().getRootUser();
+  }
 
   String _displayName(PersonCollection p) {
     final parts = [p.firstName, p.lastName]
@@ -951,10 +965,22 @@ class _LocalProfileTile extends StatelessWidget {
     return p.name.trim().isEmpty ? 'Sin nombre' : p.name.trim();
   }
 
+  Future<void> _openProfile() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => const LocalUserProfilePage(),
+      ),
+    );
+    if (!mounted) return;
+    setState(() {
+      _rootFuture = sl<IsarPersonDataSource>().getRootUser();
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return FutureBuilder<PersonCollection?>(
-      future: sl<IsarPersonDataSource>().getRootUser(),
+      future: _rootFuture,
       builder: (context, snapshot) {
         final root = snapshot.data;
         final label = root == null ? 'Configura tu perfil' : _displayName(root);
@@ -988,14 +1014,10 @@ class _LocalProfileTile extends StatelessWidget {
                 Icons.chevron_right,
                 color: AppTheme.navy,
               ),
-              onTap: () {
-                Navigator.of(context).push<void>(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const LocalUserProfilePage(),
-                  ),
-                );
-              },
+              onTap: _openProfile,
             ),
+            if (root != null && profileNeedsTimelineHint(root))
+              const ProfileTimelineHint(),
             const Divider(height: 1),
           ],
         );
