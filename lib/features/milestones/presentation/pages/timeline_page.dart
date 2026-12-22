@@ -10,6 +10,7 @@ import '../widgets/timeline_active_filters_bar.dart';
 import '../widgets/timeline_filter_sheet.dart';
 import '../widgets/timeline_milestone_card.dart';
 import '../widgets/timeline_sync_status_indicator.dart';
+import '../widgets/timeline_trail.dart';
 import 'add_milestone_page.dart';
 
 class TimelinePage extends StatelessWidget {
@@ -37,7 +38,7 @@ class _AuthenticatedTimelineView extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
-        title: const Text('LifeTime'),
+        title: const Text('Bitácora'),
         actions: [
           BlocBuilder<MilestoneTimelineCubit, MilestoneTimelineState>(
             buildWhen: (prev, next) =>
@@ -175,27 +176,12 @@ class _TimelineYearHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final softBg =
-        theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.92);
     return Material(
-      color: softBg,
-      elevation: 0.5,
-      shadowColor: theme.dividerColor.withValues(alpha: 0.35),
-      child: SizedBox(
-        height: height,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: Text(
-              '$year',
-              style: theme.textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: theme.colorScheme.primary,
-              ),
-            ),
-          ),
-        ),
+      color: AppTheme.cream.withValues(alpha: 0.94),
+      elevation: 0,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: AppTheme.spaceMd),
+        child: TimelineYearMarker(year: year),
       ),
     );
   }
@@ -300,9 +286,11 @@ class _MilestoneListState extends State<_MilestoneList> {
                 for (final (year, items) in grouped) ...[
                   SliverToBoxAdapter(
                     key: _keyForYear(year),
-                    child: SizedBox(
-                      height: _TimelineYearHeader.height,
-                      width: double.infinity,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppTheme.spaceMd,
+                      ),
+                      child: TimelineYearMarker(year: year),
                     ),
                   ),
                   SliverPadding(
@@ -313,9 +301,8 @@ class _MilestoneListState extends State<_MilestoneList> {
                       delegate: SliverChildBuilderDelegate(
                         (context, index) {
                           final m = items[index];
-                          final gap = index < items.length - 1 ? 12.0 : 20.0;
-                          return Padding(
-                            padding: EdgeInsets.only(bottom: gap),
+                          return TimelineMilestoneRail(
+                            drawBottom: true,
                             child: TimelineMilestoneCard(
                               milestone: m,
                               peopleDataRevision: peopleDataRevision,

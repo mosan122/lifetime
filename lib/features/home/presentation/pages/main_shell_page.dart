@@ -82,7 +82,7 @@ class _MainShellPageState extends State<MainShellPage> {
             NavigationDestination(
               icon: Icon(Icons.auto_stories_outlined),
               selectedIcon: Icon(Icons.auto_stories),
-              label: 'Timeline',
+              label: 'Bitácora',
             ),
             NavigationDestination(
               icon: Icon(Icons.map_outlined),
