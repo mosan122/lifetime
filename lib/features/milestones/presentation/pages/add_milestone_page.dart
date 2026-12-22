@@ -1,15 +1,13 @@
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/painting.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
-import 'package:video_thumbnail/video_thumbnail.dart';
 
+import '../../../../core/config/app_flags.dart';
 import '../../../../core/failures/failure.dart';
 import '../../../../core/services/place_autocomplete_service.dart';
 import '../../../../core/models/milestone_location_data.dart';
@@ -35,9 +33,9 @@ import '../../data/models/local/media_item_embed.dart';
 import '../../data/models/local/person_collection.dart';
 import '../../data/models/local/category_collection.dart';
 import '../../data/models/local/saved_location_collection.dart';
+import '../widgets/milestone_form_sections.dart';
 import '../widgets/face_source_bottom_sheet.dart';
 import '../widgets/milestone_participant_picker_sheet.dart';
-import '../widgets/person_avatar_badge.dart';
 import '../widgets/person_name_alert_dialog.dart';
 import '../../../sync/schedule_cloud_sync.dart';
 import 'location_picker_page.dart';
@@ -45,13 +43,6 @@ import 'location_picker_page.dart';
 int _clampGalleryCoverIndexForCount(int coverIndex, int mediaCount) {
   if (mediaCount <= 0) return 0;
   return coverIndex.clamp(0, mediaCount - 1);
-}
-
-/// Píxeles máximos al decodificar una imagen para miniatura (~92 lógicos).
-/// Evita decodificar a tamaño completo en la UI (mucho más rápido con varias fotos).
-int mediaPreviewDecodeExtentPx(BuildContext context) {
-  final dpr = MediaQuery.devicePixelRatioOf(context);
-  return (184 * dpr).round().clamp(256, 960);
 }
 
 int _adjustGalleryCoverAfterRemove({
@@ -79,6 +70,21 @@ const _kSpanishMonths = [
 /// [milestoneFallbackTitleFromDescription] en el repositorio con la misma regla).
 String milestoneTitleFromDescription(String description) =>
     milestoneFallbackTitleFromDescription(description);
+
+/// Hay contenido suficiente para guardar sin exigir un relato.
+bool milestoneFormHasContent({
+  required String title,
+  required String note,
+  required bool hasMedia,
+  required bool hasLocation,
+  required bool hasPeople,
+}) {
+  return title.trim().isNotEmpty ||
+      note.trim().isNotEmpty ||
+      hasMedia ||
+      hasLocation ||
+      hasPeople;
+}
 
 class AddMilestonePage extends StatelessWidget {
   final Milestone? initial;
@@ -123,17 +129,17 @@ class _CreateMilestoneViewState extends State<_CreateMilestoneView> {
   String _categoryId = 'otros';
   List<CategoryCollection> _categories = const [];
   bool _loadingCategories = true;
-  final List<_SelectedMedia> _selectedMedia = [];
+  final List<MilestoneMediaDraft> _selectedMedia = [];
   MilestoneLocationData? _pickedPlace;
   int? _savedLocationId;
   bool _savePlaceToMyPlaces = false;
   int? _importingImagesTotal;
   int _importingImagesDone = 0;
+  bool _locating = false;
 
   @override
   void initState() {
     super.initState();
-    _fetchLocationAsync();
     _loadCategories();
     WidgetsBinding.instance.addPostFrameCallback((_) => _bootstrapSelfFromProfile());
   }
@@ -163,23 +169,51 @@ class _CreateMilestoneViewState extends State<_CreateMilestoneView> {
     // Legacy safety: favorite saving is now handled in the picker.
   }
 
-  Future<void> _fetchLocationAsync() async {
-    final data = await sl<LocationService>().fetchLocation();
-    if (mounted) {
+  Future<void> _useCurrentLocation() async {
+    if (_locating) return;
+    setState(() => _locating = true);
+    try {
+      final data = await sl<LocationService>().fetchLocation();
+      if (!mounted) return;
+      if (data == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('No se pudo obtener la ubicación actual.'),
+          ),
+        );
+        return;
+      }
+      final name = (data.placeName ?? '').trim();
       setState(() {
-        if (data?.placeName != null && _pickedPlace == null) {
-          _pickedPlace = MilestoneLocationData(
-            name: data!.placeName!,
-            latitude: data.latitude,
-            longitude: data.longitude,
-          );
-        }
+        _pickedPlace = MilestoneLocationData(
+          name: name.isEmpty
+              ? '${data.latitude.toStringAsFixed(5)}, ${data.longitude.toStringAsFixed(5)}'
+              : name,
+          latitude: data.latitude,
+          longitude: data.longitude,
+        );
+        _savedLocationId = null;
+        _savePlaceToMyPlaces = false;
       });
+    } finally {
+      if (mounted) setState(() => _locating = false);
     }
   }
 
-  /// Añade al usuario actual como participante (y protagonista) según perfil Isar / Person vinculada.
+  /// Añade al usuario actual como participante (y protagonista).
+  /// En modo local usa la persona Isar con `isMe == true`.
   Future<void> _bootstrapSelfFromProfile() async {
+    if (!AppFlags.kIsCloudEnabled) {
+      final me = await _personDs.getRootUser();
+      if (me == null || !mounted) return;
+      if (_participants.any((p) => p.id == me.id)) return;
+      setState(() {
+        _participants.add(me);
+        _protagonistIds.add(me.id);
+      });
+      return;
+    }
+
     final auth = context.read<AuthCubit>().state;
     if (auth is! AuthAuthenticated) return;
     final userId = auth.user.id.trim();
@@ -299,7 +333,7 @@ class _CreateMilestoneViewState extends State<_CreateMilestoneView> {
     if (n == 1) {
       setState(() {
         _selectedMedia.add(
-          _SelectedMedia(file: File(files.first.path), type: MediaType.image),
+          MilestoneMediaDraft(file: File(files.first.path), type: MediaType.image),
         );
       });
       return;
@@ -313,7 +347,7 @@ class _CreateMilestoneViewState extends State<_CreateMilestoneView> {
         if (!mounted) return;
         setState(() {
           _selectedMedia.add(
-            _SelectedMedia(file: File(files[i].path), type: MediaType.image),
+            MilestoneMediaDraft(file: File(files[i].path), type: MediaType.image),
           );
           _importingImagesDone = i + 1;
         });
@@ -333,7 +367,7 @@ class _CreateMilestoneViewState extends State<_CreateMilestoneView> {
     final xFile = await _picker.pickVideo(source: ImageSource.gallery);
     if (xFile == null || !mounted) return;
     setState(() {
-      _selectedMedia.add(_SelectedMedia(file: File(xFile.path), type: MediaType.video));
+      _selectedMedia.add(MilestoneMediaDraft(file: File(xFile.path), type: MediaType.video));
     });
   }
 
@@ -430,10 +464,17 @@ class _CreateMilestoneViewState extends State<_CreateMilestoneView> {
     );
   }
 
-  void _submit(BuildContext context) {
-    final note = _noteController.text.trim();
-    if (note.isEmpty) return;
+  bool _canSave() => milestoneFormHasContent(
+        title: _titleController.text,
+        note: _noteController.text,
+        hasMedia: _selectedMedia.isNotEmpty,
+        hasLocation: _pickedPlace != null,
+        hasPeople: _participants.isNotEmpty,
+      );
 
+  void _submit(BuildContext context) {
+    if (!_canSave()) return;
+    final note = _noteController.text.trim();
     final title = _titleController.text.trim();
     final picked = _pickedPlace;
     final usePicked = picked != null;
@@ -482,179 +523,163 @@ class _CreateMilestoneViewState extends State<_CreateMilestoneView> {
         final isSubmitting = state is CreateMilestoneSubmitting;
         final step = isSubmitting ? state.step : null;
 
-        return SafeArea(
-          child: Scaffold(
-            resizeToAvoidBottomInset: true,
-            appBar: AppBar(
-              title: const SizedBox.shrink(),
-              leading: IconButton(
-                icon: const Icon(Icons.close),
-                onPressed: isSubmitting ? null : () => Navigator.pop(context),
-              ),
-              backgroundColor: Colors.transparent,
-              elevation: 0,
-              scrolledUnderElevation: 0,
-              surfaceTintColor: Colors.transparent,
+        return Scaffold(
+          resizeToAvoidBottomInset: true,
+          appBar: AppBar(
+            title: const Text('Nuevo hito'),
+            leading: IconButton(
+              icon: const Icon(Icons.close),
+              onPressed: isSubmitting ? null : () => Navigator.pop(context),
             ),
-            body: LayoutBuilder(
-              builder: (context, viewportConstraints) {
-                final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
-                return SingleChildScrollView(
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minHeight: viewportConstraints.maxHeight,
+          ),
+          body: Builder(
+            builder: (context) {
+              final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
+              return SingleChildScrollView(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: EdgeInsets.fromLTRB(
+                  AppTheme.spaceMd,
+                  AppTheme.spaceSm,
+                  AppTheme.spaceMd,
+                  AppTheme.spaceMd + keyboardInset,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    TextField(
+                      controller: _titleController,
+                      enabled: !isSubmitting,
+                      textCapitalization: TextCapitalization.sentences,
+                      textInputAction: TextInputAction.next,
+                      style: theme.textTheme.bodyLarge,
+                      decoration: _textFieldDecoration(
+                        theme,
+                        'Título (opcional)',
+                      ),
                     ),
-                    child: IntrinsicHeight(
-                      child: Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          20,
-                          8,
-                          20,
-                          16 + keyboardInset,
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                    const SizedBox(height: AppTheme.spaceMd),
+                    _DatePickerRow(
+                      selectedDate: _selectedDate,
+                      enabled: !isSubmitting,
+                      onTap: () => _pickDate(context),
+                    ),
+                    const SizedBox(height: AppTheme.spaceMd),
+                    MilestoneMediaSection(
+                      drafts: _selectedMedia,
+                      isSubmitting: isSubmitting,
+                      importImagesTotal: _importingImagesTotal,
+                      importImagesDone: _importingImagesDone,
+                      onPickImages: _pickImages,
+                      onPickVideo: _pickVideo,
+                      onRemoveDraft: _removeMediaAt,
+                    ),
+                    const SizedBox(height: AppTheme.spaceMd),
+                    TextField(
+                      controller: _noteController,
+                      minLines: 4,
+                      maxLines: null,
+                      enabled: !isSubmitting,
+                      keyboardType: TextInputType.multiline,
+                      textCapitalization: TextCapitalization.sentences,
+                      textAlignVertical: TextAlignVertical.top,
+                      style: theme.textTheme.bodyLarge,
+                      decoration: _cleanMultilineDecoration(
+                        theme,
+                        hintText: 'Relato (opcional)',
+                      ),
+                    ),
+                    const SizedBox(height: AppTheme.spaceMd),
+                    _CategorySelector(
+                      categories: _categories,
+                      value: _categoryId,
+                      enabled: !isSubmitting && !_loadingCategories,
+                      onChanged: (v) => setState(() => _categoryId = v),
+                    ),
+                    const SizedBox(height: AppTheme.spaceSm),
+                    MilestoneParticipantsSection(
+                      participants: _participants,
+                      protagonistIds: _protagonistIds,
+                      enabled: !isSubmitting,
+                      onAdd: _addParticipant,
+                      onAssignPhoto: _assignParticipantPhoto,
+                      onToggleProtagonist: (p) => setState(() {
+                        if (_protagonistIds.contains(p.id)) {
+                          _protagonistIds.remove(p.id);
+                        } else {
+                          _protagonistIds.add(p.id);
+                        }
+                      }),
+                      onRemove: (p) => setState(() {
+                        _participants.removeWhere((x) => x.id == p.id);
+                        _protagonistIds.remove(p.id);
+                      }),
+                    ),
+                    const SizedBox(height: AppTheme.spaceSm),
+                    MilestoneLocationSection(
+                      value: _pickedPlace,
+                      enabled: !isSubmitting,
+                      locating: _locating,
+                      onPick: () async {
+                        final initialQuery = _pickedPlace?.name.trim() ?? '';
+                        final result = await showPlacePickerSheet(
+                          context: context,
+                          initialQuery: initialQuery,
+                          service: _placeAutocomplete,
+                        );
+                        if (!context.mounted) return;
+                        if (result != null) {
+                          setState(() {
+                            _pickedPlace = result.place;
+                            _savedLocationId = result.savedLocationId;
+                            _savePlaceToMyPlaces = false;
+                          });
+                        }
+                      },
+                      onClear: () => setState(() {
+                        _pickedPlace = null;
+                        _savedLocationId = null;
+                        _savePlaceToMyPlaces = false;
+                      }),
+                      onUseCurrent: _useCurrentLocation,
+                    ),
+                    if (step != null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: AppTheme.spaceSm),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            TextField(
-                              controller: _titleController,
-                              enabled: !isSubmitting,
-                              textCapitalization: TextCapitalization.sentences,
-                              textInputAction: TextInputAction.next,
-                              style: theme.textTheme.bodyLarge,
-                              decoration: _textFieldDecoration(
-                                theme,
-                                'Título (opcional)',
+                            const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: AppTheme.navy,
                               ),
                             ),
-                            const SizedBox(height: 12),
-                            Expanded(
-                              child: TextField(
-                                controller: _noteController,
-                                minLines: 8,
-                                maxLines: null,
-                                autofocus: true,
-                                enabled: !isSubmitting,
-                                keyboardType: TextInputType.multiline,
-                                textCapitalization: TextCapitalization.sentences,
-                                textAlignVertical: TextAlignVertical.top,
-                                style: theme.textTheme.bodyLarge,
-                                decoration: _cleanMultilineDecoration(
-                                  theme,
-                                  hintText: 'Escribe lo que quieres recordar...',
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 16),
-                            _MediaPickerSection(
-                              selected: _selectedMedia,
-                              isSubmitting: isSubmitting,
-                              importImagesTotal: _importingImagesTotal,
-                              importImagesDone: _importingImagesDone,
-                              onPickImages: _pickImages,
-                              onPickVideo: _pickVideo,
-                              onRemoveAt: _removeMediaAt,
-                            ),
-                            const SizedBox(height: 14),
-                            _CategorySelector(
-                              categories: _categories,
-                              value: _categoryId,
-                              enabled: !isSubmitting && !_loadingCategories,
-                              onChanged: (v) => setState(() => _categoryId = v),
-                            ),
-                            const SizedBox(height: 8),
-                            _ParticipantsSection(
-                              participants: _participants,
-                              protagonistIds: _protagonistIds,
-                              enabled: !isSubmitting,
-                              onAdd: _addParticipant,
-                              onAssignPhoto: _assignParticipantPhoto,
-                              onToggleProtagonist: (p) => setState(() {
-                                if (_protagonistIds.contains(p.id)) {
-                                  _protagonistIds.remove(p.id);
-                                } else {
-                                  _protagonistIds.add(p.id);
-                                }
-                              }),
-                              onRemove: (p) => setState(
-                                () {
-                                  _participants.removeWhere((x) => x.id == p.id);
-                                  _protagonistIds.remove(p.id);
-                                },
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            _MilestoneLocationRow(
-                              value: _pickedPlace,
-                              enabled: !isSubmitting,
-                              onTap: () async {
-                                final initialQuery =
-                                    _pickedPlace?.name.trim() ?? '';
-                                final result = await showPlacePickerSheet(
-                                  context: context,
-                                  initialQuery: initialQuery,
-                                  service: _placeAutocomplete,
-                                );
-                                if (!context.mounted) return;
-                                if (result != null) {
-                                  setState(() {
-                                    _pickedPlace = result.place;
-                                    _savedLocationId = result.savedLocationId;
-                                    _savePlaceToMyPlaces = false;
-                                  });
-                                }
-                              },
-                              onClear: () => setState(() {
-                                _pickedPlace = null;
-                                _savedLocationId = null;
-                                _savePlaceToMyPlaces = false;
-                              }),
-                            ),
-                            const SizedBox(height: 8),
-                            _DatePickerRow(
-                              selectedDate: _selectedDate,
-                              enabled: !isSubmitting,
-                              onTap: () => _pickDate(context),
-                            ),
-                            const SizedBox(height: 4),
-                            if (step != null)
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 8),
-                                child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    const SizedBox(
-                                      width: 14,
-                                      height: 14,
-                                      child: CircularProgressIndicator(
-                                          strokeWidth: 2, color: AppTheme.navy),
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Text(step, style: theme.textTheme.bodySmall),
-                                  ],
-                                ),
-                              ),
-                            ValueListenableBuilder<TextEditingValue>(
-                              valueListenable: _noteController,
-                              builder: (context, value, _) {
-                                final hasText = value.text.trim().isNotEmpty;
-                                return _SubmitButton(
-                                  label: 'Guardar',
-                                  isSubmitting: isSubmitting,
-                                  enabled: hasText,
-                                  onPressed: () => _submit(context),
-                                );
-                              },
-                            ),
+                            const SizedBox(width: AppTheme.spaceSm),
+                            Text(step, style: theme.textTheme.bodySmall),
                           ],
                         ),
                       ),
+                    ListenableBuilder(
+                      listenable: Listenable.merge([
+                        _titleController,
+                        _noteController,
+                      ]),
+                      builder: (context, _) {
+                        return _SubmitButton(
+                          label: 'Guardar',
+                          isSubmitting: isSubmitting,
+                          enabled: _canSave(),
+                          onPressed: () => _submit(context),
+                        );
+                      },
                     ),
-                  ),
-                );
-              },
-            ),
+                  ],
+                ),
+              );
+            },
           ),
         );
       },
@@ -683,19 +708,15 @@ class _EditMilestoneViewState extends State<_EditMilestoneView> {
   int? _savedLocationId;
   bool _savePlaceToMyPlaces = false;
   final _placeAutocomplete = PlaceAutocompleteService();
-  late final String _initialLocationText;
-  late final double? _initialLat;
-  late final double? _initialLon;
-  late final String? _initialCity;
-  late final String? _initialCountry;
 
   final List<PersonCollection> _participants = [];
   final Set<String> _protagonistIds = {};
-  final List<_SelectedMedia> _newMedia = [];
+  final List<MilestoneMediaDraft> _newMedia = [];
   late List<MediaItem> _existingMedia;
   late int _galleryCoverIndex;
   int? _importingImagesTotal;
   int _importingImagesDone = 0;
+  bool _locating = false;
   final _picker = ImagePicker();
   final _personDs = sl<IsarPersonDataSource>();
   final _milestoneDs = sl<IsarMilestoneDataSource>();
@@ -707,12 +728,7 @@ class _EditMilestoneViewState extends State<_EditMilestoneView> {
     _titleController = TextEditingController(text: widget.milestone.title);
     _descController =
         TextEditingController(text: widget.milestone.description ?? '');
-    _initialLocationText = (widget.milestone.locationName ?? '').trim();
     _savedLocationId = widget.milestone.savedLocationId;
-    _initialLat = widget.milestone.latitude;
-    _initialLon = widget.milestone.longitude;
-    _initialCity = widget.milestone.locationCity;
-    _initialCountry = widget.milestone.locationCountry;
     _selectedDate = widget.milestone.eventDate;
     _categoryId = (widget.milestone.categoryId ?? 'otros').trim().isEmpty
         ? 'otros'
@@ -729,11 +745,11 @@ class _EditMilestoneViewState extends State<_EditMilestoneView> {
       ..addAll(widget.milestone.protagonistIds);
 
     final existingName = (widget.milestone.locationName ?? '').trim();
-    if (existingName.isNotEmpty &&
-        widget.milestone.latitude != null &&
-        widget.milestone.longitude != null) {
+    if (existingName.isNotEmpty) {
       _pickedPlace = MilestoneLocationData(
         name: existingName,
+        city: widget.milestone.locationCity,
+        country: widget.milestone.locationCountry,
         latitude: widget.milestone.latitude,
         longitude: widget.milestone.longitude,
       );
@@ -791,7 +807,7 @@ class _EditMilestoneViewState extends State<_EditMilestoneView> {
     if (n == 1) {
       setState(() {
         _newMedia.add(
-          _SelectedMedia(file: File(files.first.path), type: MediaType.image),
+          MilestoneMediaDraft(file: File(files.first.path), type: MediaType.image),
         );
       });
       return;
@@ -805,7 +821,7 @@ class _EditMilestoneViewState extends State<_EditMilestoneView> {
         if (!mounted) return;
         setState(() {
           _newMedia.add(
-            _SelectedMedia(file: File(files[i].path), type: MediaType.image),
+            MilestoneMediaDraft(file: File(files[i].path), type: MediaType.image),
           );
           _importingImagesDone = i + 1;
         });
@@ -821,11 +837,42 @@ class _EditMilestoneViewState extends State<_EditMilestoneView> {
     }
   }
 
+  Future<void> _useCurrentLocation() async {
+    if (_locating) return;
+    setState(() => _locating = true);
+    try {
+      final data = await sl<LocationService>().fetchLocation();
+      if (!mounted) return;
+      if (data == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('No se pudo obtener la ubicación actual.'),
+          ),
+        );
+        return;
+      }
+      final name = (data.placeName ?? '').trim();
+      setState(() {
+        _pickedPlace = MilestoneLocationData(
+          name: name.isEmpty
+              ? '${data.latitude.toStringAsFixed(5)}, ${data.longitude.toStringAsFixed(5)}'
+              : name,
+          latitude: data.latitude,
+          longitude: data.longitude,
+        );
+        _savedLocationId = null;
+        _savePlaceToMyPlaces = false;
+      });
+    } finally {
+      if (mounted) setState(() => _locating = false);
+    }
+  }
+
   Future<void> _pickVideo() async {
     final xFile = await _picker.pickVideo(source: ImageSource.gallery);
     if (xFile == null || !mounted) return;
     setState(() {
-      _newMedia.add(_SelectedMedia(file: File(xFile.path), type: MediaType.video));
+      _newMedia.add(MilestoneMediaDraft(file: File(xFile.path), type: MediaType.video));
     });
   }
 
@@ -953,19 +1000,21 @@ class _EditMilestoneViewState extends State<_EditMilestoneView> {
     );
   }
 
+  bool _canSave() => milestoneFormHasContent(
+        title: _titleController.text,
+        note: _descController.text,
+        hasMedia: _existingMedia.isNotEmpty || _newMedia.isNotEmpty,
+        hasLocation: _pickedPlace != null,
+        hasPeople: _participants.isNotEmpty,
+      );
+
   void _submit(BuildContext context) {
+    if (!_canSave()) return;
     final desc = _descController.text.trim();
-    if (desc.isEmpty) return;
     final picked = _pickedPlace;
     final usePicked = picked != null;
-    final keepExistingLink = picked == null &&
-        _initialLat != null &&
-        _initialLon != null &&
-        _initialLocationText.isNotEmpty;
-    final coordsLat =
-        usePicked ? picked.latitude : (keepExistingLink ? _initialLat : null);
-    final coordsLon =
-        usePicked ? picked.longitude : (keepExistingLink ? _initialLon : null);
+    final coordsLat = usePicked ? picked.latitude : null;
+    final coordsLon = usePicked ? picked.longitude : null;
     final titleInput = _titleController.text.trim();
     final title = titleInput.isEmpty
         ? milestoneTitleFromDescription(desc)
@@ -982,21 +1031,9 @@ class _EditMilestoneViewState extends State<_EditMilestoneView> {
           categoryId: _categoryId,
           eventDate: _selectedDate,
           savedLocationId: _savedLocationId,
-          locationName: usePicked
-              ? picked.name.trim()
-              : keepExistingLink
-                  ? _initialLocationText
-                  : null,
-          locationCity: usePicked
-              ? picked.city
-              : keepExistingLink
-                  ? _initialCity
-                  : null,
-          locationCountry: usePicked
-              ? picked.country
-              : keepExistingLink
-                  ? _initialCountry
-                  : null,
+          locationName: usePicked ? picked.name.trim() : null,
+          locationCity: usePicked ? picked.city : null,
+          locationCountry: usePicked ? picked.country : null,
           latitude: coordsLat,
           longitude: coordsLon,
           participantIds: _participants.map((p) => p.id).toList(),
@@ -1032,181 +1069,156 @@ class _EditMilestoneViewState extends State<_EditMilestoneView> {
       builder: (context, state) {
         final isSubmitting = state is EditMilestoneSubmitting;
 
-        return SafeArea(
-          child: Scaffold(
-            resizeToAvoidBottomInset: true,
-            appBar: AppBar(
-              title: const SizedBox.shrink(),
-              leading: IconButton(
-                icon: const Icon(Icons.close),
-                onPressed: isSubmitting ? null : () => Navigator.pop(context),
-              ),
-              backgroundColor: Colors.transparent,
-              elevation: 0,
-              scrolledUnderElevation: 0,
-              surfaceTintColor: Colors.transparent,
+        return Scaffold(
+          resizeToAvoidBottomInset: true,
+          appBar: AppBar(
+            title: const Text('Editar hito'),
+            leading: IconButton(
+              icon: const Icon(Icons.close),
+              onPressed: isSubmitting ? null : () => Navigator.pop(context),
             ),
-            body: LayoutBuilder(
-              builder: (context, viewportConstraints) {
-                final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
-                return SingleChildScrollView(
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minHeight: viewportConstraints.maxHeight,
-                    ),
-                    child: IntrinsicHeight(
-                      child: Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          20,
-                          8,
-                          20,
-                          16 + keyboardInset,
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            TextField(
-                              controller: _titleController,
-                              enabled: !isSubmitting,
-                              textCapitalization: TextCapitalization.sentences,
-                              textInputAction: TextInputAction.next,
-                              style: theme.textTheme.bodyLarge,
-                              decoration: _textFieldDecoration(
-                                theme,
-                                'Título',
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            Expanded(
-                              child: TextField(
-                                controller: _descController,
-                                minLines: 8,
-                                maxLines: null,
-                                enabled: !isSubmitting,
-                                keyboardType: TextInputType.multiline,
-                                textCapitalization: TextCapitalization.sentences,
-                                textAlignVertical: TextAlignVertical.top,
-                                style: theme.textTheme.bodyLarge,
-                                decoration: _cleanMultilineDecoration(theme),
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            _EditMediaSection(
-                              existingMedia: _existingMedia,
-                              newMedia: _newMedia,
-                              galleryCoverIndex: _galleryCoverIndex,
-                              onSetGalleryCover: (i) {
-                                if (isSubmitting) return;
-                                setState(() {
-                                  _galleryCoverIndex =
-                                      _clampGalleryCoverIndexForCount(
-                                    i,
-                                    _totalEditMediaCount,
-                                  );
-                                });
-                              },
-                              isSubmitting: isSubmitting,
-                              importImagesTotal: _importingImagesTotal,
-                              importImagesDone: _importingImagesDone,
-                              onPickImages: _pickImages,
-                              onPickVideo: _pickVideo,
-                              onRemoveExisting: _removeExistingMediaAt,
-                              onRemoveNew: _removeNewMediaAt,
-                            ),
-                            const SizedBox(height: 14),
-                            _CategorySelector(
-                              categories: _categories,
-                              value: _categoryId,
-                              enabled: !isSubmitting && !_loadingCategories,
-                              onChanged: (v) => setState(() => _categoryId = v),
-                            ),
-                            const SizedBox(height: 8),
-                            _ParticipantsSection(
-                              participants: _participants,
-                              protagonistIds: _protagonistIds,
-                              enabled: !isSubmitting,
-                              onAdd: _addParticipant,
-                              onAssignPhoto: _assignParticipantPhoto,
-                              onToggleProtagonist: (p) => setState(() {
-                                if (_protagonistIds.contains(p.id)) {
-                                  _protagonistIds.remove(p.id);
-                                } else {
-                                  _protagonistIds.add(p.id);
-                                }
-                              }),
-                              onRemove: (p) => setState(
-                                () {
-                                  _participants.removeWhere((x) => x.id == p.id);
-                                  _protagonistIds.remove(p.id);
-                                },
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            _MilestoneLocationRow(
-                              value: _pickedPlace ??
-                                  (_initialLocationText.isNotEmpty
-                                      ? MilestoneLocationData(
-                                          name: _initialLocationText,
-                                          city: _initialCity,
-                                          country: _initialCountry,
-                                          latitude: _initialLat,
-                                          longitude: _initialLon,
-                                        )
-                                      : null),
-                              enabled: !isSubmitting,
-                              onTap: () async {
-                                final initialQuery = (_pickedPlace?.name ??
-                                        _initialLocationText)
-                                    .trim();
-                                final result = await showPlacePickerSheet(
-                                  context: context,
-                                  initialQuery: initialQuery,
-                                  service: _placeAutocomplete,
-                                );
-                                if (!context.mounted) return;
-                                if (result != null) {
-                                  setState(() {
-                                    _pickedPlace = result.place;
-                                    _savedLocationId = result.savedLocationId;
-                                    _savePlaceToMyPlaces = false;
-                                  });
-                                }
-                              },
-                              onClear: () => setState(() {
-                                _pickedPlace = null;
-                                _savedLocationId = null;
-                                _savePlaceToMyPlaces = false;
-                              }),
-                            ),
-                            const SizedBox(height: 8),
-                            _DatePickerRow(
-                              selectedDate: _selectedDate,
-                              enabled: !isSubmitting,
-                              onTap: () => _pickDate(context),
-                            ),
-                            const SizedBox(height: 12),
-                            ValueListenableBuilder<TextEditingValue>(
-                              valueListenable: _descController,
-                              builder: (context, value, _) {
-                                final hasText = value.text.trim().isNotEmpty;
-                                return _SubmitButton(
-                                  label: 'Actualizar',
-                                  isSubmitting: isSubmitting,
-                                  enabled: hasText,
-                                  onPressed: () => _submit(context),
-                                );
-                              },
-                            ),
-                          ],
-                        ),
+          ),
+          body: Builder(
+            builder: (context) {
+              final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
+              return SingleChildScrollView(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: EdgeInsets.fromLTRB(
+                  AppTheme.spaceMd,
+                  AppTheme.spaceSm,
+                  AppTheme.spaceMd,
+                  AppTheme.spaceMd + keyboardInset,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    TextField(
+                      controller: _titleController,
+                      enabled: !isSubmitting,
+                      textCapitalization: TextCapitalization.sentences,
+                      textInputAction: TextInputAction.next,
+                      style: theme.textTheme.bodyLarge,
+                      decoration: _textFieldDecoration(
+                        theme,
+                        'Título (opcional)',
                       ),
                     ),
-                  ),
-                );
-              },
-            ),
+                    const SizedBox(height: AppTheme.spaceMd),
+                    _DatePickerRow(
+                      selectedDate: _selectedDate,
+                      enabled: !isSubmitting,
+                      onTap: () => _pickDate(context),
+                    ),
+                    const SizedBox(height: AppTheme.spaceMd),
+                    MilestoneMediaSection(
+                      drafts: _newMedia,
+                      existing: _existingMedia,
+                      galleryCoverIndex: _galleryCoverIndex,
+                      onSetGalleryCover: (i) {
+                        if (isSubmitting) return;
+                        setState(() {
+                          _galleryCoverIndex = _clampGalleryCoverIndexForCount(
+                            i,
+                            _totalEditMediaCount,
+                          );
+                        });
+                      },
+                      isSubmitting: isSubmitting,
+                      importImagesTotal: _importingImagesTotal,
+                      importImagesDone: _importingImagesDone,
+                      onPickImages: _pickImages,
+                      onPickVideo: _pickVideo,
+                      onRemoveExisting: _removeExistingMediaAt,
+                      onRemoveDraft: _removeNewMediaAt,
+                    ),
+                    const SizedBox(height: AppTheme.spaceMd),
+                    TextField(
+                      controller: _descController,
+                      minLines: 4,
+                      maxLines: null,
+                      enabled: !isSubmitting,
+                      keyboardType: TextInputType.multiline,
+                      textCapitalization: TextCapitalization.sentences,
+                      textAlignVertical: TextAlignVertical.top,
+                      style: theme.textTheme.bodyLarge,
+                      decoration: _cleanMultilineDecoration(
+                        theme,
+                        hintText: 'Relato (opcional)',
+                      ),
+                    ),
+                    const SizedBox(height: AppTheme.spaceMd),
+                    _CategorySelector(
+                      categories: _categories,
+                      value: _categoryId,
+                      enabled: !isSubmitting && !_loadingCategories,
+                      onChanged: (v) => setState(() => _categoryId = v),
+                    ),
+                    const SizedBox(height: AppTheme.spaceSm),
+                    MilestoneParticipantsSection(
+                      participants: _participants,
+                      protagonistIds: _protagonistIds,
+                      enabled: !isSubmitting,
+                      onAdd: _addParticipant,
+                      onAssignPhoto: _assignParticipantPhoto,
+                      onToggleProtagonist: (p) => setState(() {
+                        if (_protagonistIds.contains(p.id)) {
+                          _protagonistIds.remove(p.id);
+                        } else {
+                          _protagonistIds.add(p.id);
+                        }
+                      }),
+                      onRemove: (p) => setState(() {
+                        _participants.removeWhere((x) => x.id == p.id);
+                        _protagonistIds.remove(p.id);
+                      }),
+                    ),
+                    const SizedBox(height: AppTheme.spaceSm),
+                    MilestoneLocationSection(
+                      value: _pickedPlace,
+                      enabled: !isSubmitting,
+                      locating: _locating,
+                      onPick: () async {
+                        final initialQuery = (_pickedPlace?.name ?? '').trim();
+                        final result = await showPlacePickerSheet(
+                          context: context,
+                          initialQuery: initialQuery,
+                          service: _placeAutocomplete,
+                        );
+                        if (!context.mounted) return;
+                        if (result != null) {
+                          setState(() {
+                            _pickedPlace = result.place;
+                            _savedLocationId = result.savedLocationId;
+                            _savePlaceToMyPlaces = false;
+                          });
+                        }
+                      },
+                      onClear: () => setState(() {
+                        _pickedPlace = null;
+                        _savedLocationId = null;
+                        _savePlaceToMyPlaces = false;
+                      }),
+                      onUseCurrent: _useCurrentLocation,
+                    ),
+                    ListenableBuilder(
+                      listenable: Listenable.merge([
+                        _titleController,
+                        _descController,
+                      ]),
+                      builder: (context, _) {
+                        return _SubmitButton(
+                          label: 'Actualizar',
+                          isSubmitting: isSubmitting,
+                          enabled: _canSave(),
+                          onPressed: () => _submit(context),
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              );
+            },
           ),
         );
       },
@@ -1293,7 +1305,7 @@ Future<PlacePickerResult?> showPlacePickerSheet({
     context: context,
     useSafeArea: true,
     isScrollControlled: true,
-    backgroundColor: Colors.white,
+    backgroundColor: AppTheme.cream,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
     ),
@@ -1520,6 +1532,32 @@ class _PlacePickerSheetState extends State<_PlacePickerSheet> {
     return match ?? MilestoneLocationData(name: query);
   }
 
+  Future<void> _confirmSelection() async {
+    final q = _ctrl.text.trim();
+    if (_selected == null && q.isEmpty) return;
+
+    var picked = _resolvePickedForAccept(q);
+    if (_saveToMyPlaces) {
+      final named = await _promptFriendlyPlaceName(picked);
+      if (!mounted) return;
+      picked = named ?? picked;
+    }
+
+    final savedId = await _maybePersistToMyPlaces(
+      picked,
+      existingIsarId: _selectedSavedLocationId,
+      geocodeAddress: _geocodeAddressForSave,
+    );
+    if (!mounted) return;
+    Navigator.pop(
+      context,
+      PlacePickerResult(
+        place: picked,
+        savedLocationId: _selectedSavedLocationId ?? savedId,
+      ),
+    );
+  }
+
   MilestoneLocationData? _findLocationMatchForQuery(String query) {
     final qLower = query.toLowerCase();
     bool nameMatches(MilestoneLocationData l) =>
@@ -1672,37 +1710,16 @@ class _PlacePickerSheetState extends State<_PlacePickerSheet> {
           TextField(
             controller: _ctrl,
             autofocus: true,
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => _confirmSelection(),
             decoration: InputDecoration(
               hintText: 'Escribe una ciudad, lugar o dirección…',
               prefixIcon: const Icon(Icons.search),
               suffixIcon: IconButton(
                 tooltip: 'Aceptar',
                 icon: const Icon(Icons.check),
-                onPressed: (_selected == null && q.isEmpty)
-                    ? null
-                    : () async {
-                        var picked = _resolvePickedForAccept(q);
-                        if (_saveToMyPlaces) {
-                          final named = await _promptFriendlyPlaceName(picked);
-                          if (!context.mounted) return;
-                          picked = named ?? picked;
-                        }
-
-                        final savedId = await _maybePersistToMyPlaces(
-                          picked,
-                          existingIsarId: _selectedSavedLocationId,
-                          geocodeAddress: _geocodeAddressForSave,
-                        );
-                        if (!context.mounted) return;
-                        Navigator.pop(
-                          context,
-                          PlacePickerResult(
-                            place: picked,
-                            savedLocationId:
-                                _selectedSavedLocationId ?? savedId,
-                          ),
-                        );
-                      },
+                onPressed:
+                    (_selected == null && q.isEmpty) ? null : _confirmSelection,
               ),
               filled: true,
               fillColor: const Color(0xFFFAFAE8),
@@ -1753,9 +1770,9 @@ class _PlacePickerSheetState extends State<_PlacePickerSheet> {
             children: [
               Expanded(
                 child: TextButton(
-                  onPressed: _ctrl.text.trim().isEmpty
+                  onPressed: q.isEmpty
                       ? null
-                      : () async {
+                      : () {
                           setState(() {
                             _selected = MilestoneLocationData(name: q);
                             _selectedSavedLocationId = null;
@@ -1763,6 +1780,8 @@ class _PlacePickerSheetState extends State<_PlacePickerSheet> {
                         },
                   style: TextButton.styleFrom(
                     foregroundColor: AppTheme.navy,
+                    disabledForegroundColor:
+                        AppTheme.navy.withValues(alpha: 0.32),
                     padding: const EdgeInsets.symmetric(
                         horizontal: 10, vertical: 10),
                     textStyle: theme.textTheme.bodySmall?.copyWith(
@@ -1929,7 +1948,7 @@ class _PlacePickerSheetState extends State<_PlacePickerSheet> {
                 if (recentsFiltered.isNotEmpty) {
                   if (index == cursor) {
                     return Padding(
-                      padding: const EdgeInsets.fromLTRB(4, 10, 4, 6),
+                      padding: const EdgeInsets.fromLTRB(4, 6, 4, 4),
                       child: Text(
                         'Sitios recientes',
                         style: theme.textTheme.labelLarge?.copyWith(
@@ -2043,7 +2062,7 @@ class _PlacePickerSheetState extends State<_PlacePickerSheet> {
                     );
                   }
                   return Padding(
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
                     child: Text(
                       _lastQuery.isEmpty ? 'Escribe para ver sugerencias.' : 'Sin resultados.',
                       style: theme.textTheme.bodySmall?.copyWith(
@@ -2155,7 +2174,7 @@ class _CategorySelector extends StatelessWidget {
       context: context,
       useSafeArea: true,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
+      backgroundColor: AppTheme.cream,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
       ),
@@ -2338,93 +2357,6 @@ class _CategoryPickerSheet extends StatelessWidget {
   }
 }
 
-class _MilestoneLocationRow extends StatelessWidget {
-  final MilestoneLocationData? value;
-  final bool enabled;
-  final VoidCallback onTap;
-  final VoidCallback onClear;
-
-  const _MilestoneLocationRow({
-    required this.value,
-    required this.enabled,
-    required this.onTap,
-    required this.onClear,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final v = value;
-    final theme = Theme.of(context);
-    final hasValue = v != null && v.name.trim().isNotEmpty;
-
-    final subtitle = hasValue && (v!.city ?? '').trim().isNotEmpty
-        ? v.city!.trim()
-        : null;
-
-    return InkWell(
-      onTap: enabled ? onTap : null,
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          color: AppTheme.navy.withValues(alpha: 0.04),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppTheme.navy.withValues(alpha: 0.12)),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: Icon(
-                Icons.location_on_outlined,
-                size: 18,
-                color: AppTheme.navy.withValues(alpha: enabled ? 0.85 : 0.35),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    hasValue ? v!.name : 'Añadir ubicación',
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: AppTheme.navy.withValues(alpha: hasValue ? 0.95 : 0.55),
-                      height: 1.15,
-                    ),
-                  ),
-                  if (subtitle != null) ...[
-                    const SizedBox(height: 3),
-                    Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: AppTheme.navy.withValues(alpha: 0.55),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            if (hasValue)
-              IconButton(
-                onPressed: enabled ? onClear : null,
-                icon: const Icon(Icons.close, size: 20),
-                tooltip: 'Quitar ubicación',
-                color: AppTheme.navy.withValues(alpha: enabled ? 0.7 : 0.3),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _SubmitButton extends StatelessWidget {
   final String label;
   final bool isSubmitting;
@@ -2518,692 +2450,3 @@ class _DatePickerRow extends StatelessWidget {
   }
 }
 
-// ── Image picker section ──────────────────────────────────────────────────────
-
-class _SelectedMedia {
-  final File file;
-  final MediaType type;
-  const _SelectedMedia({required this.file, required this.type});
-}
-
-class _MediaPickerSection extends StatelessWidget {
-  final List<_SelectedMedia> selected;
-  final bool isSubmitting;
-  final int? importImagesTotal;
-  final int importImagesDone;
-  final VoidCallback onPickImages;
-  final VoidCallback onPickVideo;
-  final void Function(int index) onRemoveAt;
-
-  const _MediaPickerSection({
-    required this.selected,
-    required this.isSubmitting,
-    this.importImagesTotal,
-    this.importImagesDone = 0,
-    required this.onPickImages,
-    required this.onPickVideo,
-    required this.onRemoveAt,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final importing = importImagesTotal != null;
-    final busy = isSubmitting || importing;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: busy ? null : onPickImages,
-                icon: const Icon(Icons.photo_library_outlined, size: 18),
-                label: const Text('Fotos'),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: busy ? null : onPickVideo,
-                icon: const Icon(Icons.videocam_outlined, size: 18),
-                label: const Text('Vídeo'),
-              ),
-            ),
-          ],
-        ),
-        if (importing && importImagesTotal! > 0) ...[
-          const SizedBox(height: 10),
-          Text(
-            'Preparando vistas previas '
-            '(${importImagesDone.clamp(0, importImagesTotal!)}/$importImagesTotal)…',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: AppTheme.navy.withValues(alpha: 0.75),
-            ),
-          ),
-          const SizedBox(height: 6),
-          LinearProgressIndicator(
-            value: importImagesDone / importImagesTotal!,
-            minHeight: 4,
-            borderRadius: BorderRadius.circular(2),
-            color: AppTheme.navy,
-            backgroundColor: AppTheme.navy.withValues(alpha: 0.12),
-          ),
-        ],
-        if (selected.isEmpty) ...[
-          const SizedBox(height: 10),
-          Text(
-            'Puedes añadir varias fotos y vídeos (opcional).',
-            style: theme.textTheme.bodySmall
-                ?.copyWith(color: AppTheme.navy.withValues(alpha: 0.7)),
-          ),
-        ] else ...[
-          const SizedBox(height: 12),
-          SizedBox(
-            height: 92,
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  for (var index = 0; index < selected.length; index++) ...[
-                    if (index > 0) const SizedBox(width: 10),
-                    _MediaPreviewTile(
-                      file: selected[index].file,
-                      type: selected[index].type,
-                      enabled: !busy,
-                      onRemove: () => onRemoveAt(index),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-class _ParticipantsSection extends StatelessWidget {
-  final List<PersonCollection> participants;
-  final Set<String> protagonistIds;
-  final bool enabled;
-  final Future<void> Function()? onAdd;
-  final ValueChanged<PersonCollection> onAssignPhoto;
-  final ValueChanged<PersonCollection> onToggleProtagonist;
-  final ValueChanged<PersonCollection> onRemove;
-
-  const _ParticipantsSection({
-    required this.participants,
-    required this.protagonistIds,
-    required this.enabled,
-    required this.onAdd,
-    required this.onAssignPhoto,
-    required this.onToggleProtagonist,
-    required this.onRemove,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        Expanded(
-          child: participants.isEmpty
-              ? const SizedBox.shrink()
-              : Wrap(
-                  spacing: 10,
-                  runSpacing: 8,
-                  children: participants.map((p) {
-                    final isProtagonist = protagonistIds.contains(p.id);
-                    return Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        PersonAvatarBadge(
-                          faceImagePath: p.faceImagePath,
-                          personName: p.name,
-                          onAssignPhoto:
-                              enabled ? () => onAssignPhoto(p) : () {},
-                        ),
-                        Positioned(
-                          left: -2,
-                          top: -2,
-                          child: Material(
-                            color: isProtagonist
-                                ? Colors.amber
-                                : Colors.black26,
-                            shape: const CircleBorder(),
-                            child: InkWell(
-                              customBorder: const CircleBorder(),
-                              onTap: enabled ? () => onToggleProtagonist(p) : null,
-                              child: Padding(
-                                padding: const EdgeInsets.all(3),
-                                child: Icon(
-                                  Icons.star,
-                                  size: 14,
-                                  color: isProtagonist
-                                      ? Colors.white
-                                      : Colors.white70,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        if (enabled)
-                          Positioned(
-                            top: -2,
-                            right: -2,
-                            child: Material(
-                              color: Colors.black54,
-                              shape: const CircleBorder(),
-                              child: InkWell(
-                                customBorder: const CircleBorder(),
-                                onTap: () => onRemove(p),
-                                child: const Padding(
-                                  padding: EdgeInsets.all(3),
-                                  child: Icon(
-                                    Icons.close,
-                                    size: 14,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
-                    );
-                  }).toList(),
-                ),
-        ),
-        IconButton(
-          onPressed: enabled ? () => onAdd?.call() : null,
-          icon: const Icon(Icons.person_add_outlined),
-          color: AppTheme.navy,
-          tooltip: 'Añadir persona',
-        ),
-      ],
-    );
-  }
-}
-
-// ── Edit mode media section ───────────────────────────────────────────────────
-
-class _EditMediaSection extends StatelessWidget {
-  final List<MediaItem> existingMedia;
-  final List<_SelectedMedia> newMedia;
-  final int galleryCoverIndex;
-  final ValueChanged<int> onSetGalleryCover;
-  final bool isSubmitting;
-  final int? importImagesTotal;
-  final int importImagesDone;
-  final VoidCallback onPickImages;
-  final VoidCallback onPickVideo;
-  final void Function(int index) onRemoveExisting;
-  final void Function(int index) onRemoveNew;
-
-  const _EditMediaSection({
-    required this.existingMedia,
-    required this.newMedia,
-    required this.galleryCoverIndex,
-    required this.onSetGalleryCover,
-    required this.isSubmitting,
-    this.importImagesTotal,
-    this.importImagesDone = 0,
-    required this.onPickImages,
-    required this.onPickVideo,
-    required this.onRemoveExisting,
-    required this.onRemoveNew,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final hasItems = existingMedia.isNotEmpty || newMedia.isNotEmpty;
-    final importing = importImagesTotal != null;
-    final busy = isSubmitting || importing;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: busy ? null : onPickImages,
-                icon: const Icon(Icons.photo_library_outlined, size: 18),
-                label: const Text('Fotos'),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: busy ? null : onPickVideo,
-                icon: const Icon(Icons.videocam_outlined, size: 18),
-                label: const Text('Vídeo'),
-              ),
-            ),
-          ],
-        ),
-        if (importing && importImagesTotal! > 0) ...[
-          const SizedBox(height: 10),
-          Text(
-            'Preparando vistas previas '
-            '(${importImagesDone.clamp(0, importImagesTotal!)}/$importImagesTotal)…',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: AppTheme.navy.withValues(alpha: 0.75),
-            ),
-          ),
-          const SizedBox(height: 6),
-          LinearProgressIndicator(
-            value: importImagesDone / importImagesTotal!,
-            minHeight: 4,
-            borderRadius: BorderRadius.circular(2),
-            color: AppTheme.navy,
-            backgroundColor: AppTheme.navy.withValues(alpha: 0.12),
-          ),
-        ],
-        if (!hasItems) ...[
-          const SizedBox(height: 10),
-          Text(
-            'Puedes añadir varias fotos y vídeos (opcional).',
-            style: theme.textTheme.bodySmall
-                ?.copyWith(color: AppTheme.navy.withValues(alpha: 0.7)),
-          ),
-        ] else ...[
-          const SizedBox(height: 8),
-          Text(
-            'El pin indica la imagen del timeline.',
-            style: theme.textTheme.bodySmall
-                ?.copyWith(color: AppTheme.navy.withValues(alpha: 0.65)),
-          ),
-          const SizedBox(height: 8),
-          SizedBox(
-            height: 92,
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  for (var i = 0; i < existingMedia.length; i++) ...[
-                    if (i > 0) const SizedBox(width: 10),
-                    _ExistingMediaTile(
-                      item: existingMedia[i],
-                      enabled: !busy,
-                      onRemove: () => onRemoveExisting(i),
-                      isGalleryCover: i == galleryCoverIndex,
-                      onPickAsGalleryCover: () => onSetGalleryCover(i),
-                    ),
-                  ],
-                  for (var i = 0; i < newMedia.length; i++) ...[
-                    if (i > 0 || existingMedia.isNotEmpty) const SizedBox(width: 10),
-                    _MediaPreviewTile(
-                      file: newMedia[i].file,
-                      type: newMedia[i].type,
-                      enabled: !busy,
-                      onRemove: () => onRemoveNew(i),
-                      isGalleryCover:
-                          existingMedia.length + i == galleryCoverIndex,
-                      onPickAsGalleryCover: () =>
-                          onSetGalleryCover(existingMedia.length + i),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-class _ExistingMediaTile extends StatelessWidget {
-  final MediaItem item;
-  final bool enabled;
-  final VoidCallback onRemove;
-  final bool isGalleryCover;
-  final VoidCallback? onPickAsGalleryCover;
-
-  const _ExistingMediaTile({
-    required this.item,
-    required this.enabled,
-    required this.onRemove,
-    this.isGalleryCover = false,
-    this.onPickAsGalleryCover,
-  });
-
-  Future<Uint8List?> _videoThumbBytes() async {
-    return VideoThumbnail.thumbnailData(
-      video: item.localPath,
-      imageFormat: ImageFormat.JPEG,
-      quality: 45,
-      maxWidth: 200,
-      maxHeight: 200,
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final borderRadius = BorderRadius.circular(10);
-    final file = File(item.localPath);
-    final decodePx = mediaPreviewDecodeExtentPx(context);
-
-    Widget content;
-    if (item.mediaType == MediaType.image) {
-      content = file.existsSync()
-          ? Image.file(
-              file,
-              fit: BoxFit.cover,
-              filterQuality: FilterQuality.low,
-              cacheWidth: decodePx,
-              cacheHeight: decodePx,
-            )
-          : Container(
-              color: const Color(0xFFFAFAE8),
-              child: const Center(
-                child: Icon(Icons.broken_image_outlined, color: AppTheme.navy),
-              ),
-            );
-    } else {
-      content = FutureBuilder<Uint8List?>(
-        future: _videoThumbBytes(),
-        builder: (context, snap) {
-          final bytes = snap.data;
-          if (bytes == null &&
-              snap.connectionState != ConnectionState.done) {
-            return const Center(
-              child: SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-            );
-          }
-          if (bytes == null) {
-            return Container(
-              color: const Color(0xFFFAFAE8),
-              child: const Center(
-                child: Icon(Icons.videocam_outlined, color: AppTheme.navy),
-              ),
-            );
-          }
-          return Stack(
-            fit: StackFit.expand,
-            children: [
-              Image.memory(
-                bytes,
-                fit: BoxFit.cover,
-                filterQuality: FilterQuality.low,
-                cacheWidth: decodePx,
-                cacheHeight: decodePx,
-              ),
-              Align(
-                alignment: Alignment.center,
-                child: Container(
-                  padding: const EdgeInsets.all(6),
-                  decoration: BoxDecoration(
-                    color: Colors.black54,
-                    borderRadius: BorderRadius.circular(24),
-                  ),
-                  child: const Icon(Icons.play_arrow,
-                      color: Colors.white, size: 18),
-                ),
-              ),
-            ],
-          );
-        },
-      );
-    }
-
-    final theme = Theme.of(context);
-    return Stack(
-      children: [
-        ClipRRect(
-          borderRadius: borderRadius,
-          child: Container(
-            width: 92,
-            height: 92,
-            decoration: BoxDecoration(
-              color: const Color(0xFFFAFAE8),
-              borderRadius: borderRadius,
-              border: Border.all(color: Theme.of(context).colorScheme.outline),
-            ),
-            child: content,
-          ),
-        ),
-        if (isGalleryCover)
-          Positioned(
-            left: 4,
-            bottom: 4,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: AppTheme.navy.withValues(alpha: 0.88),
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                child: Text(
-                  'Timeline',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: AppTheme.cream,
-                    fontSize: 9,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        if (onPickAsGalleryCover != null && enabled)
-          Positioned(
-            bottom: 4,
-            right: 4,
-            child: Material(
-              color: Colors.black54,
-              shape: const CircleBorder(),
-              child: InkWell(
-                customBorder: const CircleBorder(),
-                onTap: onPickAsGalleryCover,
-                child: Padding(
-                  padding: const EdgeInsets.all(4),
-                  child: Icon(
-                    isGalleryCover ? Icons.push_pin : Icons.push_pin_outlined,
-                    size: 16,
-                    color: isGalleryCover ? AppTheme.cream : Colors.white,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        if (enabled)
-          Positioned(
-            top: 6,
-            right: 6,
-            child: Material(
-              color: Colors.black54,
-              borderRadius: BorderRadius.circular(20),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(20),
-                onTap: onRemove,
-                child: const Padding(
-                  padding: EdgeInsets.all(4),
-                  child: Icon(Icons.close, color: Colors.white, size: 16),
-                ),
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-class _MediaPreviewTile extends StatelessWidget {
-  final File file;
-  final MediaType type;
-  final bool enabled;
-  final VoidCallback onRemove;
-  final bool isGalleryCover;
-  final VoidCallback? onPickAsGalleryCover;
-
-  const _MediaPreviewTile({
-    required this.file,
-    required this.type,
-    required this.enabled,
-    required this.onRemove,
-    this.isGalleryCover = false,
-    this.onPickAsGalleryCover,
-  });
-
-  Future<Uint8List?> _videoThumbBytes() async {
-    return VideoThumbnail.thumbnailData(
-      video: file.path,
-      imageFormat: ImageFormat.JPEG,
-      quality: 45,
-      maxWidth: 200,
-      maxHeight: 200,
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final borderRadius = BorderRadius.circular(10);
-    final decodePx = mediaPreviewDecodeExtentPx(context);
-    final base = ClipRRect(
-      borderRadius: borderRadius,
-      child: Container(
-        width: 92,
-        height: 92,
-        decoration: BoxDecoration(
-          color: const Color(0xFFFAFAE8),
-          borderRadius: borderRadius,
-          border: Border.all(color: Theme.of(context).colorScheme.outline),
-        ),
-        child: type == MediaType.image
-            ? Image.file(
-                file,
-                fit: BoxFit.cover,
-                filterQuality: FilterQuality.low,
-                cacheWidth: decodePx,
-                cacheHeight: decodePx,
-              )
-            : FutureBuilder<Uint8List?>(
-                future: _videoThumbBytes(),
-                builder: (context, snap) {
-                  final bytes = snap.data;
-                  if (bytes == null && snap.connectionState != ConnectionState.done) {
-                    return const Center(
-                      child: SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                    );
-                  }
-                  if (bytes == null) {
-                    return Container(
-                      color: const Color(0xFFFAFAE8),
-                      child: const Center(
-                        child: Icon(Icons.videocam_outlined, color: AppTheme.navy),
-                      ),
-                    );
-                  }
-                  return Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      Image.memory(
-                        bytes,
-                        fit: BoxFit.cover,
-                        filterQuality: FilterQuality.low,
-                        cacheWidth: decodePx,
-                        cacheHeight: decodePx,
-                      ),
-                      Align(
-                        alignment: Alignment.center,
-                        child: Container(
-                          padding: const EdgeInsets.all(6),
-                          decoration: BoxDecoration(
-                            color: Colors.black54,
-                            borderRadius: BorderRadius.circular(24),
-                          ),
-                          child: const Icon(Icons.play_arrow,
-                              color: Colors.white, size: 18),
-                        ),
-                      ),
-                    ],
-                  );
-                },
-              ),
-      ),
-    );
-
-    final theme = Theme.of(context);
-    return Stack(
-      children: [
-        base,
-        if (isGalleryCover)
-          Positioned(
-            left: 4,
-            bottom: 4,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: AppTheme.navy.withValues(alpha: 0.88),
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                child: Text(
-                  'Timeline',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: AppTheme.cream,
-                    fontSize: 9,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        if (onPickAsGalleryCover != null && enabled)
-          Positioned(
-            bottom: 4,
-            right: 4,
-            child: Material(
-              color: Colors.black54,
-              shape: const CircleBorder(),
-              child: InkWell(
-                customBorder: const CircleBorder(),
-                onTap: onPickAsGalleryCover,
-                child: Padding(
-                  padding: const EdgeInsets.all(4),
-                  child: Icon(
-                    isGalleryCover ? Icons.push_pin : Icons.push_pin_outlined,
-                    size: 16,
-                    color: isGalleryCover ? AppTheme.cream : Colors.white,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        if (enabled)
-          Positioned(
-            top: 6,
-            right: 6,
-            child: Material(
-              color: Colors.black54,
-              borderRadius: BorderRadius.circular(20),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(20),
-                onTap: onRemove,
-                child: const Padding(
-                  padding: EdgeInsets.all(4),
-                  child: Icon(Icons.close, color: Colors.white, size: 16),
-                ),
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-}

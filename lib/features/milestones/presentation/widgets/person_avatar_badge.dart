@@ -102,6 +102,7 @@ class PersonAvatarBadge extends StatelessWidget {
   final String personName;
   final VoidCallback onAssignPhoto;
   final double size;
+  final double? nameWidth;
 
   const PersonAvatarBadge({
     super.key,
@@ -109,6 +110,7 @@ class PersonAvatarBadge extends StatelessWidget {
     required this.personName,
     required this.onAssignPhoto,
     this.size = 44,
+    this.nameWidth,
   });
 
   @override
@@ -156,7 +158,7 @@ class PersonAvatarBadge extends StatelessWidget {
         ),
         const SizedBox(height: 4),
         SizedBox(
-          width: size + 16,
+          width: nameWidth ?? (size + 16),
           child: Text(
             personName,
             maxLines: 1,

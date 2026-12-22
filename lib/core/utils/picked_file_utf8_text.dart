@@ -6,18 +6,24 @@ import 'package:flutter/foundation.dart';
 
 /// Lee texto UTF-8 de un archivo elegido con [FilePicker].
 ///
-/// En Android el plugin suele dejar el fichero en caché con [PlatformFile.path]
-/// y [PlatformFile.bytes] vacío aunque `withData` sea true (archivos grandes).
+/// En Android el plugin suele dejar el fichero en caché con [PlatformFile.path].
+/// Si no hay ruta local, se leen los bytes con [PlatformFile.readAsBytes].
 Future<String?> readPickedFileAsUtf8Text(PlatformFile file) async {
-  final inline = file.bytes;
-  if (inline != null && inline.isNotEmpty) {
-    return utf8.decode(inline);
+  final path = file.path?.trim();
+  if (!kIsWeb && path != null && path.isNotEmpty) {
+    final ioFile = File(path);
+    if (await ioFile.exists()) {
+      return ioFile.readAsString(encoding: utf8);
+    }
   }
 
-  final path = file.path?.trim();
-  if (kIsWeb || path == null || path.isEmpty) return null;
-
-  final ioFile = File(path);
-  if (!await ioFile.exists()) return null;
-  return ioFile.readAsString(encoding: utf8);
+  try {
+    final bytes = await file.readAsBytes();
+    if (bytes.isEmpty) return null;
+    return utf8.decode(bytes);
+  } on FormatException {
+    rethrow;
+  } catch (_) {
+    return null;
+  }
 }

@@ -26,7 +26,6 @@ import '../../../profile/domain/repositories/profile_repository.dart';
 import '../../../auth/presentation/bloc/auth_cubit.dart';
 import '../../../milestones/data/datasources/isar_person_datasource.dart';
 import '../../../milestones/data/models/local/person_collection.dart';
-import 'manage_people_page.dart';
 import 'manage_locations_page.dart';
 import 'manage_categories_page.dart';
 import 'storage_usage_page.dart';
@@ -36,7 +35,6 @@ import '../../../profile/presentation/pages/local_user_profile_page.dart';
 import '../../../profile/presentation/pages/profile_page.dart';
 import '../bloc/export_cubit.dart';
 import '../bloc/import_cubit.dart';
-import '../bloc/people_cubit.dart';
 import '../widgets/account_settings_widgets.dart';
 import '../widgets/google_drive_reauth_banner.dart';
 import '../../../premium/presentation/pages/paywall_view.dart';
@@ -96,14 +94,13 @@ class _SettingsView extends StatelessWidget {
     final importCubit = context.read<ImportCubit>();
     if (importCubit.state is ImportLoading) return;
 
-    final result = await FilePicker.platform.pickFiles(
+    final picked = await FilePicker.pickFile(
       type: FileType.custom,
       allowedExtensions: const ['json'],
     );
     if (!context.mounted) return;
-    if (result == null || result.files.isEmpty) return;
+    if (picked == null) return;
 
-    final picked = result.files.first;
     String? text;
     try {
       text = await readPickedFileAsUtf8Text(picked);
@@ -209,7 +206,10 @@ class _SettingsView extends StatelessWidget {
         ),
       ],
       child: Scaffold(
-        appBar: AppBar(title: const Text('Ajustes')),
+        appBar: AppBar(
+          automaticallyImplyLeading: false,
+          title: const Text('Ajustes'),
+        ),
         body: ListView(
           padding: const EdgeInsets.symmetric(vertical: 8),
           children: [
@@ -272,24 +272,6 @@ class _SettingsView extends StatelessWidget {
               ),
             const SettingsSectionHeader(label: 'Mis datos'),
             const _UpcomingBirthdaysTile(),
-            ListTile(
-              leading: const Icon(Icons.people_outline, color: AppTheme.navy),
-              title: const Text('Personas'),
-              subtitle: const Text(
-                'Contactos en hitos; tu nombre, foto y cumple en Mi perfil',
-              ),
-              trailing: const Icon(Icons.chevron_right, color: AppTheme.navy),
-              onTap: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => BlocProvider(
-                      create: (_) => sl<PeopleCubit>()..bootstrap(),
-                      child: const ManagePeoplePage(),
-                    ),
-                  ),
-                );
-              },
-            ),
             ListTile(
               leading: const Icon(Icons.place_outlined, color: AppTheme.navy),
               title: const Text('Lugares'),

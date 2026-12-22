@@ -4,7 +4,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../injection_container.dart';
 import '../../../milestones/data/datasources/isar_person_datasource.dart';
 import '../../../milestones/data/models/local/person_collection.dart';
-import '../../../milestones/presentation/pages/timeline_page.dart';
+import '../../../home/presentation/pages/main_shell_page.dart';
 import 'local_onboarding_view.dart';
 
 /// Arranque en modo Local-First (sin Supabase).
@@ -43,7 +43,7 @@ class _LocalBootGateState extends State<LocalBootGate> {
         if (snapshot.data == null) {
           return const LocalOnboardingView();
         }
-        return const TimelinePage();
+        return const MainShellPage();
       },
     );
   }

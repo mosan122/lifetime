@@ -9,6 +9,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../milestones/data/models/local/group_collection.dart';
 import '../../../milestones/data/models/local/person_collection.dart';
 import '../../../milestones/presentation/pages/group_constellation_view.dart';
+import '../../../milestones/presentation/pages/relationship_tree_view.dart';
 import '../bloc/people_cubit.dart';
 import '../../../milestones/presentation/widgets/group_members_preview.dart';
 import '../../../milestones/presentation/widgets/person_avatar_badge.dart'
@@ -48,7 +49,24 @@ class _ManagePeoplePageState extends State<ManagePeoplePage>
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Gestionar personas'),
+        automaticallyImplyLeading: false,
+        title: const Text('Personas'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.account_tree_outlined),
+            tooltip: 'Árbol radial',
+            onPressed: () => Navigator.of(context).push<void>(
+              MaterialPageRoute<void>(
+                builder: (_) => const RelationshipTreeView(),
+              ),
+            ),
+          ),
+          IconButton(
+            icon: const Icon(Icons.hub_outlined),
+            tooltip: 'Constelación',
+            onPressed: () => _openConstellationPicker(context),
+          ),
+        ],
         bottom: TabBar(
           controller: _tabController,
           labelColor: AppTheme.navy,
@@ -79,20 +97,114 @@ class _ManagePeoplePageState extends State<ManagePeoplePage>
           final people = loaded.people;
           final groups = loaded.groups;
 
-          return TabBarView(
-            controller: _tabController,
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _buildPersonasTab(context, people, groups),
-              _buildGruposTab(
-                context,
-                people,
-                groups,
-                loaded.milestoneCountsByPersonId,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    ActionChip(
+                      avatar: const Icon(
+                        Icons.account_tree_outlined,
+                        size: 18,
+                        color: AppTheme.navy,
+                      ),
+                      label: const Text('Árbol radial'),
+                      onPressed: () => Navigator.of(context).push<void>(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const RelationshipTreeView(),
+                        ),
+                      ),
+                    ),
+                    ActionChip(
+                      avatar: const Icon(
+                        Icons.hub_outlined,
+                        size: 18,
+                        color: AppTheme.navy,
+                      ),
+                      label: const Text('Constelación'),
+                      onPressed: () => _openConstellationPicker(context),
+                    ),
+                  ],
+                ),
               ),
-              const ManagePeopleRelationsTab(),
+              Expanded(
+                child: TabBarView(
+                  controller: _tabController,
+                  children: [
+                    _buildPersonasTab(context, people, groups),
+                    _buildGruposTab(
+                      context,
+                      people,
+                      groups,
+                      loaded.milestoneCountsByPersonId,
+                    ),
+                    const ManagePeopleRelationsTab(),
+                  ],
+                ),
+              ),
             ],
           );
         },
+      ),
+    );
+  }
+
+  Future<void> _openConstellationPicker(BuildContext context) async {
+    final state = context.read<PeopleCubit>().state;
+    if (state is! PeopleLoaded) return;
+    final groups = [...state.groups]
+      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    if (groups.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No hay grupos para mostrar.')),
+      );
+      return;
+    }
+    if (groups.length == 1) {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => GroupConstellationView(groupId: groups.first.id),
+        ),
+      );
+      return;
+    }
+    final picked = await showModalBottomSheet<GroupCollection>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetCtx) {
+        return SafeArea(
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+                child: Text(
+                  'Elige un grupo',
+                  style: Theme.of(sheetCtx).textTheme.titleLarge?.copyWith(
+                        color: AppTheme.navy,
+                        fontWeight: FontWeight.w700,
+                      ),
+                ),
+              ),
+              for (final g in groups)
+                ListTile(
+                  leading: Icon(groupIconFor(g.id), color: AppTheme.navy),
+                  title: Text(g.name),
+                  onTap: () => Navigator.pop(sheetCtx, g),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+    if (picked == null || !context.mounted) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => GroupConstellationView(groupId: picked.id),
       ),
     );
   }

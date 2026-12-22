@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/theme/app_theme.dart';
-import '../../../milestones/presentation/pages/timeline_page.dart';
+import '../../../home/presentation/pages/main_shell_page.dart';
 import '../../../profile/presentation/pages/onboarding_page.dart';
 import '../bloc/auth_cubit.dart';
 import '../pages/auth_page.dart';
@@ -27,7 +27,7 @@ class AuthGate extends StatelessWidget {
           if (state.needsOnboarding) {
             return const OnboardingPage();
           }
-          return const TimelinePage();
+          return const MainShellPage();
         }
         if (state is AuthPendingVerification) {
           return VerificationPendingPage(email: state.email);

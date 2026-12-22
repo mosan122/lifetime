@@ -14,6 +14,19 @@ class MapCubit extends Cubit<MapState> {
 
   Future<void> loadMap() async {
     emit(const MapLoading());
+    await _fetchAndEmit();
+  }
+
+  /// Recarga sin spinner si ya hay datos (p. ej. al volver a la pestaña Mapa).
+  Future<void> refreshMap() async {
+    if (state is! MapLoaded) {
+      await loadMap();
+      return;
+    }
+    await _fetchAndEmit();
+  }
+
+  Future<void> _fetchAndEmit() async {
     final result = await _getMilestones(const NoParams());
     result.fold(
       (failure) => emit(MapError(failure.message, code: failure.code)),
