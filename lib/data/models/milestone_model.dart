@@ -18,6 +18,7 @@ class MilestoneModel extends Milestone {
     super.voiceNotePath,
     super.voiceNoteDurationMs,
     required super.eventDate,
+    super.datePrecision,
     super.savedLocationId,
     super.locationName,
     super.locationCity,

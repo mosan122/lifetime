@@ -26,6 +26,7 @@ abstract class MilestoneRepository {
     List<MediaType> localMediaTypes = const [],
     String? voiceNotePath,
     int? voiceNoteDurationMs,
+    String datePrecision = 'day',
   });
 
   Future<Either<Failure, List<Milestone>>> getMilestones();
@@ -62,6 +63,7 @@ abstract class MilestoneRepository {
     String? voiceNotePath,
     int? voiceNoteDurationMs,
     bool clearVoiceNote = false,
+    String? datePrecision,
   });
 
   /// Medio que se muestra en el timeline y en el encabezado del detalle.

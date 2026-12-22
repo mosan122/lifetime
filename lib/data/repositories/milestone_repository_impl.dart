@@ -83,8 +83,10 @@ class MilestoneRepositoryImpl implements MilestoneRepository {
       for (final model in remoteModels) {
         final existing = await _local.fetchCollectionById(model.id);
         if (existing?.isDeleted == true) continue;
-        await _local.upsert(
-            MilestoneCollection.fromMilestone(model, SyncStatus.synced));
+        final collection =
+            MilestoneCollection.fromMilestone(model, SyncStatus.synced);
+        if (existing != null) collection.preserveLocalOnlyFrom(existing);
+        await _local.upsert(collection);
       }
       final seeded = await _local.fetchAll();
       return Right(seeded.map((c) => c.toDomain()).toList());
@@ -139,10 +141,10 @@ class MilestoneRepositoryImpl implements MilestoneRepository {
       for (final model in remoteModels) {
         final existing = await _local.fetchCollectionById(model.id);
         if (existing?.isDeleted == true) continue;
-        await _local.upsert(MilestoneCollection.fromMilestone(
-          model,
-          SyncStatus.synced,
-        ));
+        final collection =
+            MilestoneCollection.fromMilestone(model, SyncStatus.synced);
+        if (existing != null) collection.preserveLocalOnlyFrom(existing);
+        await _local.upsert(collection);
       }
       return const Right(null);
     } on AuthException {
@@ -198,8 +200,12 @@ class MilestoneRepositoryImpl implements MilestoneRepository {
     List<MediaType> localMediaTypes = const [],
     String? voiceNotePath,
     int? voiceNoteDurationMs,
+    String datePrecision = 'day',
   }) async {
     final userId = _getUserId();
+    final precision = datePrecision.trim().toLowerCase() == 'year' ? 'year' : 'day';
+    final storedDate =
+        precision == 'year' ? DateTime(eventDate.year, 1, 1) : eventDate;
     final safeCategoryId = (categoryId == null || categoryId.trim().isEmpty)
         ? 'otros'
         : categoryId.trim().toLowerCase();
@@ -218,7 +224,7 @@ class MilestoneRepositoryImpl implements MilestoneRepository {
             : title.trim(),
         description: userNote,
         userId: userId,
-        eventDate: eventDate,
+        eventDate: storedDate,
         savedLocationId: savedLocationId,
         locationName: locationName,
         locationCity: locationCity,
@@ -236,6 +242,7 @@ class MilestoneRepositoryImpl implements MilestoneRepository {
         localMediaTypes: localMediaTypes,
         voiceNotePath: voiceNotePath,
         voiceNoteDurationMs: voiceNoteDurationMs,
+        datePrecision: precision,
       );
     }
 
@@ -248,7 +255,7 @@ class MilestoneRepositoryImpl implements MilestoneRepository {
       title: initialTitle,
       description: userNote,
       userId: userId,
-      eventDate: eventDate,
+      eventDate: storedDate,
       savedLocationId: savedLocationId,
       locationName: locationName,
       locationCity: locationCity,
@@ -266,6 +273,7 @@ class MilestoneRepositoryImpl implements MilestoneRepository {
       localMediaTypes: localMediaTypes,
       voiceNotePath: voiceNotePath,
       voiceNoteDurationMs: voiceNoteDurationMs,
+      datePrecision: precision,
     );
 
     return localResult.fold(
@@ -276,7 +284,7 @@ class MilestoneRepositoryImpl implements MilestoneRepository {
             milestoneId: saved.id,
             title: title,
             userNote: userNote,
-            eventDate: eventDate,
+            eventDate: storedDate,
             locationName: locationName,
             imageBase64: imageBase64,
           ),
@@ -381,6 +389,7 @@ class MilestoneRepositoryImpl implements MilestoneRepository {
     String? voiceNotePath,
     int? voiceNoteDurationMs,
     bool clearVoiceNote = false,
+    String? datePrecision,
   }) async {
     try {
       final existing = await _local.fetchById(id);
@@ -425,7 +434,16 @@ class MilestoneRepositoryImpl implements MilestoneRepository {
         existing.galleryCoverIndex = galleryCoverIndex;
       }
       _clampGalleryCoverIndex(existing);
-      if (eventDate != null) existing.eventDate = eventDate;
+      if (datePrecision != null) {
+        existing.datePrecision =
+            datePrecision.trim().toLowerCase() == 'year' ? 'year' : 'day';
+      }
+      if (eventDate != null) {
+        final yearOnly =
+            (existing.datePrecision ?? '').trim().toLowerCase() == 'year';
+        existing.eventDate =
+            yearOnly ? DateTime(eventDate.year, 1, 1) : eventDate;
+      }
       existing.savedLocationId = savedLocationId;
       if (locationName != null) existing.locationName = locationName;
       if (latitude != null) existing.latitude = latitude;
@@ -737,6 +755,7 @@ class MilestoneRepositoryImpl implements MilestoneRepository {
     required List<MediaType> localMediaTypes,
     String? voiceNotePath,
     int? voiceNoteDurationMs,
+    String datePrecision = 'day',
   }) async {
     try {
       final milestoneId = _uuid.v4();
@@ -749,6 +768,7 @@ class MilestoneRepositoryImpl implements MilestoneRepository {
         ..protagonists = List<String>.from(protagonistIds)
         ..tags = List<String>.from(tags)
         ..eventDate = eventDate
+        ..datePrecision = datePrecision
         ..savedLocationId = savedLocationId
         ..location = (() {
           final name = locationName;

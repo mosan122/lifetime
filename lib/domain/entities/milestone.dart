@@ -21,6 +21,8 @@ class Milestone extends Equatable {
   /// Duración de la nota de voz en milisegundos.
   final int? voiceNoteDurationMs;
   final DateTime eventDate;
+  /// `day` o `year`. `year` se muestra como «Hacia 2012» y se guarda el 1 de enero.
+  final String datePrecision;
   /// Enlace al favorito en Isar (Mis lugares). Si se borra el favorito, el hito sigue teniendo
   /// `locationName`/coords como copia de seguridad.
   final int? savedLocationId;
@@ -54,6 +56,7 @@ class Milestone extends Equatable {
     this.voiceNotePath,
     this.voiceNoteDurationMs,
     required this.eventDate,
+    this.datePrecision = 'day',
     this.savedLocationId,
     this.locationName,
     this.locationCity,
@@ -90,6 +93,7 @@ class Milestone extends Equatable {
         voiceNotePath,
         voiceNoteDurationMs,
         eventDate,
+        datePrecision,
         savedLocationId,
         locationName,
         locationCity,

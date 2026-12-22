@@ -156,6 +156,11 @@ const MilestoneCollectionSchema = CollectionSchema(
       id: 26,
       name: r'voiceNotePath',
       type: IsarType.string,
+    ),
+    r'zzDatePrecision': PropertySchema(
+      id: 27,
+      name: r'zzDatePrecision',
+      type: IsarType.string,
     )
   },
   estimateSize: _milestoneCollectionEstimateSize,
@@ -289,6 +294,12 @@ int _milestoneCollectionEstimateSize(
       bytesCount += 3 + value.length * 3;
     }
   }
+  {
+    final value = object.datePrecision;
+    if (value != null) {
+      bytesCount += 3 + value.length * 3;
+    }
+  }
   return bytesCount;
 }
 
@@ -340,6 +351,7 @@ void _milestoneCollectionSerialize(
   writer.writeString(offsets[24], object.userId);
   writer.writeLong(offsets[25], object.voiceNoteDurationMs);
   writer.writeString(offsets[26], object.voiceNotePath);
+  writer.writeString(offsets[27], object.datePrecision);
 }
 
 MilestoneCollection _milestoneCollectionDeserialize(
@@ -395,6 +407,7 @@ MilestoneCollection _milestoneCollectionDeserialize(
   object.userId = reader.readString(offsets[24]);
   object.voiceNoteDurationMs = reader.readLongOrNull(offsets[25]);
   object.voiceNotePath = reader.readStringOrNull(offsets[26]);
+  object.datePrecision = reader.readStringOrNull(offsets[27]);
   return object;
 }
 
@@ -476,6 +489,8 @@ P _milestoneCollectionDeserializeProp<P>(
     case 25:
       return (reader.readLongOrNull(offset)) as P;
     case 26:
+      return (reader.readStringOrNull(offset)) as P;
+    case 27:
       return (reader.readStringOrNull(offset)) as P;
     default:
       throw IsarError('Unknown property with id $propertyId');
@@ -3750,6 +3765,160 @@ extension MilestoneCollectionQueryFilter on QueryBuilder<MilestoneCollection,
       ));
     });
   }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      datePrecisionIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(const FilterCondition.isNull(
+        property: r'zzDatePrecision',
+      ));
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      datePrecisionIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(const FilterCondition.isNotNull(
+        property: r'zzDatePrecision',
+      ));
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      datePrecisionEqualTo(
+    String? value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'zzDatePrecision',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      datePrecisionGreaterThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        include: include,
+        property: r'zzDatePrecision',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      datePrecisionLessThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.lessThan(
+        include: include,
+        property: r'zzDatePrecision',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      datePrecisionBetween(
+    String? lower,
+    String? upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.between(
+        property: r'zzDatePrecision',
+        lower: lower,
+        includeLower: includeLower,
+        upper: upper,
+        includeUpper: includeUpper,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      datePrecisionStartsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.startsWith(
+        property: r'zzDatePrecision',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      datePrecisionEndsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.endsWith(
+        property: r'zzDatePrecision',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      datePrecisionContains(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.contains(
+        property: r'zzDatePrecision',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      datePrecisionMatches(String pattern, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.matches(
+        property: r'zzDatePrecision',
+        wildcard: pattern,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      datePrecisionIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'zzDatePrecision',
+        value: '',
+      ));
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      datePrecisionIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        property: r'zzDatePrecision',
+        value: '',
+      ));
+    });
+  }
 }
 
 extension MilestoneCollectionQueryObject on QueryBuilder<MilestoneCollection,
@@ -4074,6 +4243,20 @@ extension MilestoneCollectionQuerySortBy
       return query.addSortBy(r'voiceNotePath', Sort.desc);
     });
   }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterSortBy>
+      sortByDatePrecision() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'zzDatePrecision', Sort.asc);
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterSortBy>
+      sortByDatePrecisionDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'zzDatePrecision', Sort.desc);
+    });
+  }
 }
 
 extension MilestoneCollectionQuerySortThenBy
@@ -4385,6 +4568,20 @@ extension MilestoneCollectionQuerySortThenBy
       return query.addSortBy(r'voiceNotePath', Sort.desc);
     });
   }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterSortBy>
+      thenByDatePrecision() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'zzDatePrecision', Sort.asc);
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterSortBy>
+      thenByDatePrecisionDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'zzDatePrecision', Sort.desc);
+    });
+  }
 }
 
 extension MilestoneCollectionQueryWhereDistinct
@@ -4555,6 +4752,14 @@ extension MilestoneCollectionQueryWhereDistinct
       distinctByVoiceNotePath({bool caseSensitive = true}) {
     return QueryBuilder.apply(this, (query) {
       return query.addDistinctBy(r'voiceNotePath',
+          caseSensitive: caseSensitive);
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QDistinct>
+      distinctByDatePrecision({bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'zzDatePrecision',
           caseSensitive: caseSensitive);
     });
   }
@@ -4749,6 +4954,13 @@ extension MilestoneCollectionQueryProperty
       voiceNotePathProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'voiceNotePath');
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, String?, QQueryOperations>
+      datePrecisionProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'zzDatePrecision');
     });
   }
 }

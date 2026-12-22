@@ -8,6 +8,7 @@ import '../bloc/milestone_timeline_cubit.dart';
 import '../widgets/error_retry_view.dart';
 import '../widgets/timeline_active_filters_bar.dart';
 import '../widgets/timeline_filter_sheet.dart';
+import '../widgets/complete_story_card.dart';
 import '../widgets/timeline_milestone_card.dart';
 import '../widgets/timeline_sync_status_indicator.dart';
 import '../widgets/timeline_trail.dart';
@@ -98,7 +99,16 @@ class _AuthenticatedTimelineView extends StatelessWidget {
                 }
                 if (state is MilestoneTimelineLoaded) {
                   if (state.allMilestones.isEmpty) {
-                    return const _EmptyTimeline();
+                    return Column(
+                      children: [
+                        CompleteStoryBanner(
+                          onMilestonesChanged: () => context
+                              .read<MilestoneTimelineCubit>()
+                              .loadTimeline(),
+                        ),
+                        const Expanded(child: _EmptyTimeline()),
+                      ],
+                    );
                   }
                   if (state.milestones.isEmpty) {
                     return _EmptyFilteredTimeline(
@@ -282,6 +292,12 @@ class _MilestoneListState extends State<_MilestoneList> {
             CustomScrollView(
               controller: _scrollController,
               slivers: [
+                SliverToBoxAdapter(
+                  child: CompleteStoryBanner(
+                    onMilestonesChanged: () =>
+                        context.read<MilestoneTimelineCubit>().loadTimeline(),
+                  ),
+                ),
                 const SliverToBoxAdapter(child: SizedBox(height: 20)),
                 for (final (year, items) in grouped) ...[
                   SliverToBoxAdapter(

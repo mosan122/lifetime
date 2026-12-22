@@ -6,6 +6,10 @@ import 'package:lifetime/features/milestones/presentation/widgets/milestone_form
 void main() {
   test('formatea la fecha de la fila Cuándo', () {
     expect(formatMilestoneFormDate(DateTime(2026, 7, 12)), '12 julio 2026');
+    expect(
+      formatMilestoneFormDate(DateTime(2012, 1, 1), precision: 'year'),
+      'Hacia 2012',
+    );
   });
 
   test('copy de lugar usa el texto tal cual', () {

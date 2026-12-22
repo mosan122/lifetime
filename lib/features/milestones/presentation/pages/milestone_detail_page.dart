@@ -100,8 +100,9 @@ class MilestoneDetailPage extends StatelessWidget {
   /// constructing the widget.
   static String formatForSharing(Milestone milestone) {
     final d = milestone.eventDate;
-    final date =
-        '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+    final date = milestone.datePrecision.trim().toLowerCase() == 'year'
+        ? 'Hacia ${d.year}'
+        : '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
 
     final buf = StringBuffer()
       ..writeln('📖 ${milestone.title}')
@@ -337,7 +338,10 @@ class _DetailScaffoldState extends State<_DetailScaffold> {
 
   Widget _buildBody(BuildContext context) {
     final theme = Theme.of(context);
-    final formatted = formatEventDate(_milestone.eventDate);
+    final formatted = formatMilestoneDateLabel(
+      _milestone.eventDate,
+      _milestone.datePrecision,
+    );
     final title = _milestone.title.trim();
 
     return Padding(

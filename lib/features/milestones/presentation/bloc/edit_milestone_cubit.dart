@@ -35,6 +35,7 @@ class EditMilestoneCubit extends Cubit<EditMilestoneState> {
     String? voiceNotePath,
     int? voiceNoteDurationMs,
     bool clearVoiceNote = false,
+    String? datePrecision,
   }) async {
     emit(const EditMilestoneSubmitting());
     final result = await _updateMilestone(
@@ -59,6 +60,7 @@ class EditMilestoneCubit extends Cubit<EditMilestoneState> {
         voiceNotePath: voiceNotePath,
         voiceNoteDurationMs: voiceNoteDurationMs,
         clearVoiceNote: clearVoiceNote,
+        datePrecision: datePrecision,
       ),
     );
     result.fold(

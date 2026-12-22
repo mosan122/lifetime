@@ -126,6 +126,7 @@ class _CreateMilestoneViewState extends State<_CreateMilestoneView> {
   final _personDs = sl<IsarPersonDataSource>();
   final _placeAutocomplete = PlaceAutocompleteService();
   DateTime _selectedDate = DateTime.now();
+  String _datePrecision = 'day';
   String _categoryId = 'otros';
   List<CategoryCollection> _categories = const [];
   bool _loadingCategories = true;
@@ -349,7 +350,12 @@ class _CreateMilestoneViewState extends State<_CreateMilestoneView> {
       context: context,
       initialDate: _selectedDate,
     );
-    if (picked != null && mounted) setState(() => _selectedDate = picked);
+    if (picked != null && mounted) {
+      setState(() {
+        _selectedDate = picked;
+        _datePrecision = 'day';
+      });
+    }
   }
 
   Future<void> _editParticipants() async {
@@ -479,6 +485,7 @@ class _CreateMilestoneViewState extends State<_CreateMilestoneView> {
           title: title.isEmpty ? null : title,
           userNote: note,
           eventDate: _selectedDate,
+          datePrecision: _datePrecision,
           categoryId: _categoryId,
           mediaFiles: _selectedMedia.map((e) => e.file).toList(),
           mediaTypes: _selectedMedia.map((e) => e.type).toList(),
@@ -588,7 +595,10 @@ class _CreateMilestoneViewState extends State<_CreateMilestoneView> {
                     const SizedBox(height: AppTheme.spaceLg),
                     MilestoneFormRow(
                       label: 'Cuándo',
-                      value: formatMilestoneFormDate(_selectedDate),
+                      value: formatMilestoneFormDate(
+                        _selectedDate,
+                        precision: _datePrecision,
+                      ),
                       enabled: !isSubmitting,
                       onTap: () => _pickDate(context),
                     ),
@@ -707,6 +717,7 @@ class _EditMilestoneViewState extends State<_EditMilestoneView> {
   late final TextEditingController _titleController;
   late final TextEditingController _descController;
   late DateTime _selectedDate;
+  late String _datePrecision;
   late String _categoryId;
   List<CategoryCollection> _categories = const [];
   bool _loadingCategories = true;
@@ -736,6 +747,10 @@ class _EditMilestoneViewState extends State<_EditMilestoneView> {
         TextEditingController(text: widget.milestone.description ?? '');
     _savedLocationId = widget.milestone.savedLocationId;
     _selectedDate = widget.milestone.eventDate;
+    _datePrecision =
+        widget.milestone.datePrecision.trim().toLowerCase() == 'year'
+            ? 'year'
+            : 'day';
     _categoryId = (widget.milestone.categoryId ?? 'otros').trim().isEmpty
         ? 'otros'
         : widget.milestone.categoryId!.trim().toLowerCase();
@@ -885,7 +900,12 @@ class _EditMilestoneViewState extends State<_EditMilestoneView> {
       context: context,
       initialDate: _selectedDate,
     );
-    if (picked != null && mounted) setState(() => _selectedDate = picked);
+    if (picked != null && mounted) {
+      setState(() {
+        _selectedDate = picked;
+        _datePrecision = 'day';
+      });
+    }
   }
 
   Future<void> _editParticipants() async {
@@ -1033,6 +1053,7 @@ class _EditMilestoneViewState extends State<_EditMilestoneView> {
           description: desc,
           categoryId: _categoryId,
           eventDate: _selectedDate,
+          datePrecision: _datePrecision,
           savedLocationId: _savedLocationId,
           locationName: usePicked ? picked.name.trim() : null,
           locationCity: usePicked ? picked.city : null,
@@ -1154,7 +1175,10 @@ class _EditMilestoneViewState extends State<_EditMilestoneView> {
                     const SizedBox(height: AppTheme.spaceLg),
                     MilestoneFormRow(
                       label: 'Cuándo',
-                      value: formatMilestoneFormDate(_selectedDate),
+                      value: formatMilestoneFormDate(
+                        _selectedDate,
+                        precision: _datePrecision,
+                      ),
                       enabled: !isSubmitting,
                       onTap: () => _pickDate(context),
                     ),

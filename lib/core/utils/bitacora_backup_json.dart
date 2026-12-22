@@ -127,6 +127,8 @@ abstract final class BitacoraBackupJson {
       'description': m.description,
       'event_date':
           '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}',
+      if (m.datePrecision.trim().toLowerCase() == 'year')
+        'date_precision': 'year',
       'category_id': m.categoryId,
       'location': loc,
       'participant_ids': List<String>.from(m.participantIds),
@@ -380,6 +382,10 @@ abstract final class BitacoraBackupJson {
           : null,
       voiceNoteDurationMs: (m['voice_note_duration_ms'] as num?)?.toInt(),
       eventDate: eventDate,
+      datePrecision:
+          (m['date_precision'] as String?)?.trim().toLowerCase() == 'year'
+              ? 'year'
+              : 'day',
       savedLocationId: savedLocationId,
       locationName: locName,
       locationCity: locCity,

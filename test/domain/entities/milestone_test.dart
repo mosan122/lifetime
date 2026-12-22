@@ -59,13 +59,17 @@ void main() {
     expect(m.isPublic, isFalse);
   });
 
-  test('props list contains all 25 fields', () {
-    expect(makeMilestone().props, hasLength(25));
+  test('props list contains all 26 fields', () {
+    expect(makeMilestone().props, hasLength(26));
   });
 
   test('voice note fields default to null', () {
     final m = makeMilestone();
     expect(m.voiceNotePath, isNull);
     expect(m.voiceNoteDurationMs, isNull);
+  });
+
+  test('datePrecision defaults to day', () {
+    expect(makeMilestone().datePrecision, 'day');
   });
 }

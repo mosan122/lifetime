@@ -150,7 +150,8 @@ class _Kicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final date = formatTimelineDayMonth(milestone.eventDate);
+    final date =
+        formatTimelineKickerDate(milestone.eventDate, milestone.datePrecision);
     return FutureBuilder<String>(
       future: _categoryName(milestone.categoryId),
       builder: (context, snap) {

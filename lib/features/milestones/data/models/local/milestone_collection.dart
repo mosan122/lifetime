@@ -35,6 +35,11 @@ class MilestoneCollection {
   List<String> tags = [];
   DateTime eventDate = DateTime.fromMillisecondsSinceEpoch(0);
 
+  /// `day` o `year`. Nulo en bases anteriores: se lee como día.
+  /// El nombre Isar queda al final del alfabeto para no renumerar propiedades ya guardadas.
+  @Name('zzDatePrecision')
+  String? datePrecision;
+
   /// Link to a saved favorite location (Isar `SavedLocationCollection.isarId`).
   int? savedLocationId;
   /// New location structure (preferred).
@@ -81,6 +86,7 @@ class MilestoneCollection {
       ..protagonists = List<String>.from(milestone.protagonistIds)
       ..tags = List<String>.from(milestone.tags)
       ..eventDate = milestone.eventDate
+      ..datePrecision = milestone.datePrecision
       ..savedLocationId = milestone.savedLocationId
       ..location = (() {
         final name = milestone.locationName;
@@ -142,6 +148,9 @@ class MilestoneCollection {
       voiceNotePath: voiceNotePath,
       voiceNoteDurationMs: voiceNoteDurationMs,
       eventDate: eventDate,
+      datePrecision: (datePrecision ?? '').trim().toLowerCase() == 'year'
+          ? 'year'
+          : 'day',
       savedLocationId: savedLocationId,
       locationName: name,
       locationCity: (loc?.city?.trim().isNotEmpty ?? false) ? loc!.city!.trim() : null,
@@ -155,5 +164,12 @@ class MilestoneCollection {
       driveFileId: driveFileId,
       isSynced: isSynced,
     );
+  }
+
+  /// Campos que no viajan a Supabase. Un pull remoto no debe borrarlos.
+  void preserveLocalOnlyFrom(MilestoneCollection existing) {
+    datePrecision = existing.datePrecision;
+    voiceNotePath = existing.voiceNotePath;
+    voiceNoteDurationMs = existing.voiceNoteDurationMs;
   }
 }

@@ -40,6 +40,7 @@ class CreateMilestoneCubit extends Cubit<CreateMilestoneState> {
     bool isPublic = false,
     String? voiceNotePath,
     int? voiceNoteDurationMs,
+    String datePrecision = 'day',
   }) async {
     String? imageBase64;
     final primaryFile = mediaFiles.isNotEmpty ? mediaFiles.first : null;
@@ -73,6 +74,7 @@ class CreateMilestoneCubit extends Cubit<CreateMilestoneState> {
       localMediaTypes: mediaTypes,
       voiceNotePath: voiceNotePath,
       voiceNoteDurationMs: voiceNoteDurationMs,
+      datePrecision: datePrecision,
     ));
     result.fold(
       (failure) =>

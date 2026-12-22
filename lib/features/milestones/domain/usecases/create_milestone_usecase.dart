@@ -33,6 +33,7 @@ class CreateMilestoneUseCase implements UseCase<Milestone, CreateMilestoneParams
       localMediaTypes: params.localMediaTypes,
       voiceNotePath: params.voiceNotePath,
       voiceNoteDurationMs: params.voiceNoteDurationMs,
+      datePrecision: params.datePrecision,
     );
   }
 }
@@ -57,6 +58,7 @@ class CreateMilestoneParams extends Equatable {
   final List<MediaType> localMediaTypes;
   final String? voiceNotePath;
   final int? voiceNoteDurationMs;
+  final String datePrecision;
 
   const CreateMilestoneParams({
     this.title,
@@ -78,6 +80,7 @@ class CreateMilestoneParams extends Equatable {
     this.localMediaTypes = const [],
     this.voiceNotePath,
     this.voiceNoteDurationMs,
+    this.datePrecision = 'day',
   });
 
   @override
@@ -101,5 +104,6 @@ class CreateMilestoneParams extends Equatable {
         localMediaTypes,
         voiceNotePath,
         voiceNoteDurationMs,
+        datePrecision,
       ];
 }

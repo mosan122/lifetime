@@ -36,6 +36,7 @@ class UpdateMilestoneUseCase implements UseCase<Milestone, UpdateMilestoneParams
       voiceNotePath: params.voiceNotePath,
       voiceNoteDurationMs: params.voiceNoteDurationMs,
       clearVoiceNote: params.clearVoiceNote,
+      datePrecision: params.datePrecision,
     );
   }
 }
@@ -61,6 +62,7 @@ class UpdateMilestoneParams extends Equatable {
   final String? voiceNotePath;
   final int? voiceNoteDurationMs;
   final bool clearVoiceNote;
+  final String? datePrecision;
 
   const UpdateMilestoneParams({
     required this.id,
@@ -83,6 +85,7 @@ class UpdateMilestoneParams extends Equatable {
     this.voiceNotePath,
     this.voiceNoteDurationMs,
     this.clearVoiceNote = false,
+    this.datePrecision,
   });
 
   @override
@@ -95,5 +98,6 @@ class UpdateMilestoneParams extends Equatable {
         voiceNotePath,
         voiceNoteDurationMs,
         clearVoiceNote,
+        datePrecision,
       ];
 }

@@ -84,8 +84,11 @@ class MilestoneFormRow extends StatelessWidget {
   }
 }
 
-/// `12 julio 2026`
-String formatMilestoneFormDate(DateTime date) {
+/// `12 julio 2026`, o `Hacia 2012` si solo se conoce el año.
+String formatMilestoneFormDate(DateTime date, {String? precision}) {
+  if ((precision ?? '').trim().toLowerCase() == 'year') {
+    return 'Hacia ${date.year}';
+  }
   const months = [
     'enero',
     'febrero',

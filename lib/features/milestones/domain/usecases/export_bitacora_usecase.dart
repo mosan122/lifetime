@@ -226,8 +226,9 @@ class ExportBitacoraUseCase implements UseCase<ExportResult, NoParams> {
       buf.writeln();
 
       final d = m.eventDate;
-      final dateStr =
-          '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+      final dateStr = m.datePrecision.trim().toLowerCase() == 'year'
+          ? 'Hacia ${d.year}'
+          : '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
 
       buf.writeln('## ${m.title}');
       buf.writeln('📅 $dateStr  ');
