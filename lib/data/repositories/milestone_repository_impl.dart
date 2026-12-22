@@ -196,6 +196,8 @@ class MilestoneRepositoryImpl implements MilestoneRepository {
     String? imageBase64,
     List<String> localMediaPaths = const [],
     List<MediaType> localMediaTypes = const [],
+    String? voiceNotePath,
+    int? voiceNoteDurationMs,
   }) async {
     final userId = _getUserId();
     final safeCategoryId = (categoryId == null || categoryId.trim().isEmpty)
@@ -232,6 +234,8 @@ class MilestoneRepositoryImpl implements MilestoneRepository {
         driveFileId: driveFileId,
         localMediaPaths: localMediaPaths,
         localMediaTypes: localMediaTypes,
+        voiceNotePath: voiceNotePath,
+        voiceNoteDurationMs: voiceNoteDurationMs,
       );
     }
 
@@ -260,6 +264,8 @@ class MilestoneRepositoryImpl implements MilestoneRepository {
       driveFileId: driveFileId,
       localMediaPaths: localMediaPaths,
       localMediaTypes: localMediaTypes,
+      voiceNotePath: voiceNotePath,
+      voiceNoteDurationMs: voiceNoteDurationMs,
     );
 
     return localResult.fold(
@@ -372,6 +378,9 @@ class MilestoneRepositoryImpl implements MilestoneRepository {
     List<File> newMediaFiles = const [],
     List<MediaType> newMediaTypes = const [],
     int? galleryCoverIndex,
+    String? voiceNotePath,
+    int? voiceNoteDurationMs,
+    bool clearVoiceNote = false,
   }) async {
     try {
       final existing = await _local.fetchById(id);
@@ -442,6 +451,13 @@ class MilestoneRepositoryImpl implements MilestoneRepository {
               ..longitude = lon);
       }
       if (categoryId != null) existing.categoryId = categoryId;
+      await _applyVoiceNoteUpdate(
+        existing: existing,
+        date: dateForPaths,
+        voiceNotePath: voiceNotePath,
+        voiceNoteDurationMs: voiceNoteDurationMs,
+        clearVoiceNote: clearVoiceNote,
+      );
       await _local.upsert(existing);
       scheduleCloudDataSync();
 
@@ -491,7 +507,12 @@ class MilestoneRepositoryImpl implements MilestoneRepository {
         savedLocationRefToIsarId: refToIsar.isEmpty ? null : refToIsar,
       );
       var n = 0;
-      for (final ms in milestones) {
+      for (var i = 0; i < milestones.length; i++) {
+        var ms = milestones[i];
+        final raw = i < preview.milestoneMaps.length
+            ? preview.milestoneMaps[i]
+            : const <String, dynamic>{};
+        ms = await _restoreImportedVoiceNote(ms, raw);
         final c = MilestoneCollection.fromMilestone(ms, SyncStatus.pending);
         _clampGalleryCoverIndex(c);
         await _local.upsert(c);
@@ -714,6 +735,8 @@ class MilestoneRepositoryImpl implements MilestoneRepository {
     required String? driveFileId,
     required List<String> localMediaPaths,
     required List<MediaType> localMediaTypes,
+    String? voiceNotePath,
+    int? voiceNoteDurationMs,
   }) async {
     try {
       final milestoneId = _uuid.v4();
@@ -767,6 +790,12 @@ class MilestoneRepositoryImpl implements MilestoneRepository {
         );
         collection.mediaItems = items.map(MediaItemEmbed.fromDomain).toList();
       }
+      await _persistVoiceNoteOnCollection(
+        collection: collection,
+        date: eventDate,
+        sourcePath: voiceNotePath,
+        durationMs: voiceNoteDurationMs,
+      );
       final saved = await _local.upsert(collection);
       scheduleCloudDataSync();
 
@@ -822,6 +851,116 @@ class MilestoneRepositoryImpl implements MilestoneRepository {
     }
 
     return out;
+  }
+
+  Future<void> _persistVoiceNoteOnCollection({
+    required MilestoneCollection collection,
+    required DateTime date,
+    required String? sourcePath,
+    required int? durationMs,
+  }) async {
+    final src = (sourcePath ?? '').trim();
+    if (src.isEmpty) return;
+    final dest = await _localMedia.moveFileToMilestoneFolder(
+      date: date,
+      milestoneId: collection.id,
+      sourcePath: src,
+    );
+    if (dest == null) return;
+    collection.voiceNotePath = dest;
+    collection.voiceNoteDurationMs = durationMs;
+  }
+
+  Future<void> _applyVoiceNoteUpdate({
+    required MilestoneCollection existing,
+    required DateTime date,
+    required String? voiceNotePath,
+    required int? voiceNoteDurationMs,
+    required bool clearVoiceNote,
+  }) async {
+    if (clearVoiceNote) {
+      await _deleteVoiceFile(existing.voiceNotePath);
+      existing.voiceNotePath = null;
+      existing.voiceNoteDurationMs = null;
+      return;
+    }
+    final src = (voiceNotePath ?? '').trim();
+    if (src.isEmpty) return;
+    if (src == (existing.voiceNotePath ?? '').trim()) {
+      if (voiceNoteDurationMs != null) {
+        existing.voiceNoteDurationMs = voiceNoteDurationMs;
+      }
+      return;
+    }
+    final previous = existing.voiceNotePath;
+    await _persistVoiceNoteOnCollection(
+      collection: existing,
+      date: date,
+      sourcePath: src,
+      durationMs: voiceNoteDurationMs,
+    );
+    if (previous != null &&
+        previous.trim().isNotEmpty &&
+        previous != existing.voiceNotePath) {
+      await _deleteVoiceFile(previous);
+    }
+  }
+
+  Future<void> _deleteVoiceFile(String? path) async {
+    final p = (path ?? '').trim();
+    if (p.isEmpty) return;
+    try {
+      final file = File(p);
+      if (await file.exists()) await file.delete();
+    } catch (_) {}
+  }
+
+  Future<Milestone> _restoreImportedVoiceNote(
+    Milestone milestone,
+    Map<String, dynamic> raw,
+  ) async {
+    final embedded = raw['voice_note_base64'];
+    if (embedded is! String || embedded.trim().isEmpty) return milestone;
+    try {
+      final bytes = base64Decode(embedded.trim());
+      if (bytes.isEmpty) return milestone;
+      final folder = await _localMedia.ensureMilestoneFolder(
+        date: milestone.eventDate,
+        milestoneId: milestone.id,
+      );
+      if (folder == null) return milestone;
+      final dest = '$folder/voice_note.m4a';
+      await File(dest).writeAsBytes(bytes, flush: true);
+      return Milestone(
+        id: milestone.id,
+        userId: milestone.userId,
+        title: milestone.title,
+        description: milestone.description,
+        participants: milestone.participants,
+        participantIds: milestone.participantIds,
+        protagonistIds: milestone.protagonistIds,
+        tags: milestone.tags,
+        media: milestone.media,
+        mediaItems: milestone.mediaItems,
+        galleryCoverIndex: milestone.galleryCoverIndex,
+        voiceNotePath: dest,
+        voiceNoteDurationMs: milestone.voiceNoteDurationMs,
+        eventDate: milestone.eventDate,
+        savedLocationId: milestone.savedLocationId,
+        locationName: milestone.locationName,
+        locationCity: milestone.locationCity,
+        locationCountry: milestone.locationCountry,
+        latitude: milestone.latitude,
+        longitude: milestone.longitude,
+        categoryId: milestone.categoryId,
+        isPublic: milestone.isPublic,
+        createdAt: milestone.createdAt,
+        driveFileId: milestone.driveFileId,
+        isSynced: milestone.isSynced,
+      );
+    } catch (_) {
+      return milestone;
+    }
   }
 
   static List<String> _dedupeParticipantIds(List<String> ids) {

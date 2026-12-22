@@ -133,6 +133,10 @@ abstract final class BitacoraBackupJson {
       'protagonist_ids': List<String>.from(m.protagonistIds),
       'tags': List<String>.from(m.tags),
       'gallery_cover_index': m.galleryCoverIndex,
+      if ((m.voiceNotePath ?? '').trim().isNotEmpty)
+        'voice_note_path': m.voiceNotePath,
+      if (m.voiceNoteDurationMs != null)
+        'voice_note_duration_ms': m.voiceNoteDurationMs,
       if (ref != null && ref.isNotEmpty) 'saved_location_ref': ref,
       'is_public': m.isPublic,
       'created_at': m.createdAt.toUtc().toIso8601String(),
@@ -371,6 +375,10 @@ abstract final class BitacoraBackupJson {
       media: const [],
       mediaItems: mediaItems,
       galleryCoverIndex: galleryCover,
+      voiceNotePath: (m['voice_note_path'] as String?)?.trim().isNotEmpty == true
+          ? (m['voice_note_path'] as String).trim()
+          : null,
+      voiceNoteDurationMs: (m['voice_note_duration_ms'] as num?)?.toInt(),
       eventDate: eventDate,
       savedLocationId: savedLocationId,
       locationName: locName,

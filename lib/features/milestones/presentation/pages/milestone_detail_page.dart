@@ -25,6 +25,7 @@ import '../widgets/app_bar_cloud_sync_indicator.dart';
 import '../widgets/milestone_sync_badge.dart';
 import '../widgets/location_map_modal.dart';
 import '../widgets/milestone_category_chip.dart';
+import '../widgets/milestone_voice_section.dart';
 import '../../../settings/presentation/widgets/person_detail_sheet.dart';
 import 'add_milestone_page.dart';
 import '../../data/models/local/person_collection.dart';
@@ -374,6 +375,13 @@ class _DetailScaffoldState extends State<_DetailScaffold> {
           const Divider(),
           const SizedBox(height: 24),
           _Narrative(description: _milestone.description),
+          if ((_milestone.voiceNotePath ?? '').trim().isNotEmpty) ...[
+            const SizedBox(height: 18),
+            MilestoneVoicePlayback(
+              path: _milestone.voiceNotePath!.trim(),
+              durationMs: _milestone.voiceNoteDurationMs,
+            ),
+          ],
           const SizedBox(height: 18),
           _SemanticChips(milestone: _milestone),
         ],

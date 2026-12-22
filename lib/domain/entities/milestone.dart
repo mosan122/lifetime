@@ -16,6 +16,10 @@ class Milestone extends Equatable {
   final List<MediaItem> mediaItems;
   /// Índice en [mediaItems] del medio que se muestra en el timeline y en el encabezado del detalle.
   final int galleryCoverIndex;
+  /// Ruta local de la nota de voz. Independiente de [mediaItems].
+  final String? voiceNotePath;
+  /// Duración de la nota de voz en milisegundos.
+  final int? voiceNoteDurationMs;
   final DateTime eventDate;
   /// Enlace al favorito en Isar (Mis lugares). Si se borra el favorito, el hito sigue teniendo
   /// `locationName`/coords como copia de seguridad.
@@ -47,6 +51,8 @@ class Milestone extends Equatable {
     this.media = const [],
     this.mediaItems = const [],
     this.galleryCoverIndex = 0,
+    this.voiceNotePath,
+    this.voiceNoteDurationMs,
     required this.eventDate,
     this.savedLocationId,
     this.locationName,
@@ -81,6 +87,8 @@ class Milestone extends Equatable {
         media,
         mediaItems,
         galleryCoverIndex,
+        voiceNotePath,
+        voiceNoteDurationMs,
         eventDate,
         savedLocationId,
         locationName,

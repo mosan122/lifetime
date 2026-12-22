@@ -38,6 +38,8 @@ class CreateMilestoneCubit extends Cubit<CreateMilestoneState> {
     List<String> participants = const [],
     List<String> protagonistIds = const [],
     bool isPublic = false,
+    String? voiceNotePath,
+    int? voiceNoteDurationMs,
   }) async {
     String? imageBase64;
     final primaryFile = mediaFiles.isNotEmpty ? mediaFiles.first : null;
@@ -69,6 +71,8 @@ class CreateMilestoneCubit extends Cubit<CreateMilestoneState> {
       imageBase64: imageBase64,
       localMediaPaths: mediaFiles.map((f) => f.path).toList(),
       localMediaTypes: mediaTypes,
+      voiceNotePath: voiceNotePath,
+      voiceNoteDurationMs: voiceNoteDurationMs,
     ));
     result.fold(
       (failure) =>

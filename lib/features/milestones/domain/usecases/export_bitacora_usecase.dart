@@ -160,14 +160,43 @@ class ExportBitacoraUseCase implements UseCase<ExportResult, NoParams> {
           relationships: relationshipMaps,
         );
 
+        final encoded = BitacoraBackupJson.encode(milestones, bundles);
         return Right(
           ExportResult(
-            json: BitacoraBackupJson.encode(milestones, bundles),
+            json: await _embedVoiceNotes(encoded, milestones),
             markdown: toMarkdown(milestones),
           ),
         );
       },
     );
+  }
+
+  static Future<String> _embedVoiceNotes(
+    String encoded,
+    List<Milestone> milestones,
+  ) async {
+    try {
+      final data = jsonDecode(encoded);
+      if (data is! Map<String, dynamic>) return encoded;
+      final list = data['milestones'];
+      if (list is! List) return encoded;
+      final byId = {for (final m in milestones) m.id: m};
+      for (final raw in list) {
+        if (raw is! Map) continue;
+        final id = (raw['id'] as String?)?.trim();
+        if (id == null) continue;
+        final path = (byId[id]?.voiceNotePath ?? '').trim();
+        if (path.isEmpty) continue;
+        final file = File(path);
+        if (!file.existsSync()) continue;
+        final bytes = await file.readAsBytes();
+        if (bytes.isEmpty) continue;
+        raw['voice_note_base64'] = base64Encode(bytes);
+      }
+      return const JsonEncoder.withIndent('  ').convert(data);
+    } catch (_) {
+      return encoded;
+    }
   }
 
   static String toMarkdown(List<Milestone> milestones) {

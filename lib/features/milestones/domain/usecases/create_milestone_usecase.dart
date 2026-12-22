@@ -31,6 +31,8 @@ class CreateMilestoneUseCase implements UseCase<Milestone, CreateMilestoneParams
       imageBase64: params.imageBase64,
       localMediaPaths: params.localMediaPaths,
       localMediaTypes: params.localMediaTypes,
+      voiceNotePath: params.voiceNotePath,
+      voiceNoteDurationMs: params.voiceNoteDurationMs,
     );
   }
 }
@@ -53,6 +55,8 @@ class CreateMilestoneParams extends Equatable {
   final String? imageBase64;
   final List<String> localMediaPaths;
   final List<MediaType> localMediaTypes;
+  final String? voiceNotePath;
+  final int? voiceNoteDurationMs;
 
   const CreateMilestoneParams({
     this.title,
@@ -72,6 +76,8 @@ class CreateMilestoneParams extends Equatable {
     this.imageBase64,
     this.localMediaPaths = const [],
     this.localMediaTypes = const [],
+    this.voiceNotePath,
+    this.voiceNoteDurationMs,
   });
 
   @override
@@ -93,5 +99,7 @@ class CreateMilestoneParams extends Equatable {
         imageBase64,
         localMediaPaths,
         localMediaTypes,
+        voiceNotePath,
+        voiceNoteDurationMs,
       ];
 }

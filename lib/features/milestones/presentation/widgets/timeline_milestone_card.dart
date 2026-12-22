@@ -16,6 +16,7 @@ import '../pages/milestone_detail_page.dart';
 import 'drive_thumbnail.dart';
 import 'local_media_thumb.dart';
 import 'milestone_sync_badge.dart';
+import 'cassette_icon.dart';
 import 'timeline_people_circles.dart';
 
 /// Entrada de timeline: antetítulo, título, foto, relato, personas y lugar.
@@ -78,6 +79,19 @@ class TimelineMilestoneCard extends StatelessWidget {
                 style: AppTheme.story,
                 maxLines: 4,
                 overflow: TextOverflow.ellipsis,
+              ),
+            ],
+            if ((milestone.voiceNotePath ?? '').trim().isNotEmpty) ...[
+              const SizedBox(height: AppTheme.spaceSm),
+              Row(
+                children: [
+                  const CassetteIcon(size: 20),
+                  const SizedBox(width: AppTheme.spaceSm),
+                  Text(
+                    formatVoiceDuration(milestone.voiceNoteDurationMs),
+                    style: AppTheme.uiSecondary,
+                  ),
+                ],
               ),
             ],
             const SizedBox(height: AppTheme.spaceSm),

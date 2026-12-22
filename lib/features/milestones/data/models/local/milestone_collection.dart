@@ -66,6 +66,10 @@ class MilestoneCollection {
   List<MediaItemEmbed> mediaItems = [];
   int galleryCoverIndex = 0;
 
+  /// Nota de voz local (opcional). No forma parte de [mediaItems].
+  String? voiceNotePath;
+  int? voiceNoteDurationMs;
+
   static MilestoneCollection fromMilestone(
       Milestone milestone, SyncStatus status) {
     return MilestoneCollection()
@@ -104,7 +108,9 @@ class MilestoneCollection {
       ..supabaseId = status == SyncStatus.synced ? milestone.id : null
       ..media = milestone.media.map(MediaAssetEmbed.fromEntity).toList()
       ..mediaItems = milestone.mediaItems.map(MediaItemEmbed.fromDomain).toList()
-      ..galleryCoverIndex = milestone.galleryCoverIndex;
+      ..galleryCoverIndex = milestone.galleryCoverIndex
+      ..voiceNotePath = milestone.voiceNotePath
+      ..voiceNoteDurationMs = milestone.voiceNoteDurationMs;
   }
 
   Milestone toDomain() {
@@ -133,6 +139,8 @@ class MilestoneCollection {
           .map((e) => e.toDomain())
           .toList(),
       galleryCoverIndex: galleryCoverIndex,
+      voiceNotePath: voiceNotePath,
+      voiceNoteDurationMs: voiceNoteDurationMs,
       eventDate: eventDate,
       savedLocationId: savedLocationId,
       locationName: name,

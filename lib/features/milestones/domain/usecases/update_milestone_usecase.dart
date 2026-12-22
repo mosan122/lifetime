@@ -33,6 +33,9 @@ class UpdateMilestoneUseCase implements UseCase<Milestone, UpdateMilestoneParams
       newMediaFiles: params.newMediaFiles,
       newMediaTypes: params.newMediaTypes,
       galleryCoverIndex: params.galleryCoverIndex,
+      voiceNotePath: params.voiceNotePath,
+      voiceNoteDurationMs: params.voiceNoteDurationMs,
+      clearVoiceNote: params.clearVoiceNote,
     );
   }
 }
@@ -55,6 +58,9 @@ class UpdateMilestoneParams extends Equatable {
   final List<File> newMediaFiles;
   final List<MediaType> newMediaTypes;
   final int? galleryCoverIndex;
+  final String? voiceNotePath;
+  final int? voiceNoteDurationMs;
+  final bool clearVoiceNote;
 
   const UpdateMilestoneParams({
     required this.id,
@@ -74,6 +80,9 @@ class UpdateMilestoneParams extends Equatable {
     this.newMediaFiles = const [],
     this.newMediaTypes = const [],
     this.galleryCoverIndex,
+    this.voiceNotePath,
+    this.voiceNoteDurationMs,
+    this.clearVoiceNote = false,
   });
 
   @override
@@ -83,5 +92,8 @@ class UpdateMilestoneParams extends Equatable {
         locationName, locationCity, locationCountry, latitude, longitude,
         participantIds, protagonistIds, mediaToKeep, newMediaFiles, newMediaTypes,
         galleryCoverIndex,
+        voiceNotePath,
+        voiceNoteDurationMs,
+        clearVoiceNote,
       ];
 }

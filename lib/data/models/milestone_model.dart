@@ -15,6 +15,8 @@ class MilestoneModel extends Milestone {
     super.media = const [],
     super.mediaItems = const [],
     super.galleryCoverIndex = 0,
+    super.voiceNotePath,
+    super.voiceNoteDurationMs,
     required super.eventDate,
     super.savedLocationId,
     super.locationName,

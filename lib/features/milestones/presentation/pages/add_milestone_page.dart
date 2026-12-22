@@ -36,6 +36,7 @@ import '../../data/models/local/category_collection.dart';
 import '../../data/models/local/saved_location_collection.dart';
 import '../widgets/milestone_form_row.dart';
 import '../widgets/milestone_form_sections.dart';
+import '../widgets/milestone_voice_section.dart';
 import '../widgets/face_source_bottom_sheet.dart';
 import '../widgets/milestone_participant_picker_sheet.dart';
 import '../widgets/person_avatar_badge.dart';
@@ -76,12 +77,14 @@ bool milestoneFormHasContent({
   required bool hasMedia,
   required bool hasLocation,
   required bool hasPeople,
+  bool hasVoice = false,
 }) {
   return title.trim().isNotEmpty ||
       note.trim().isNotEmpty ||
       hasMedia ||
       hasLocation ||
-      hasPeople;
+      hasPeople ||
+      hasVoice;
 }
 
 class AddMilestonePage extends StatelessWidget {
@@ -129,6 +132,8 @@ class _CreateMilestoneViewState extends State<_CreateMilestoneView> {
   final List<MilestoneMediaDraft> _selectedMedia = [];
   MilestoneLocationData? _pickedPlace;
   int? _savedLocationId;
+  String? _voicePath;
+  int? _voiceDurationMs;
   int? _importingImagesTotal;
   int _importingImagesDone = 0;
 
@@ -459,6 +464,7 @@ class _CreateMilestoneViewState extends State<_CreateMilestoneView> {
         hasMedia: _selectedMedia.isNotEmpty,
         hasLocation: _pickedPlace != null,
         hasPeople: _participants.isNotEmpty,
+        hasVoice: (_voicePath ?? '').trim().isNotEmpty,
       );
 
   void _submit(BuildContext context) {
@@ -486,6 +492,8 @@ class _CreateMilestoneViewState extends State<_CreateMilestoneView> {
           protagonistIds: _protagonistIds
               .where((id) => _participants.any((p) => p.id == id))
               .toList(),
+          voiceNotePath: _voicePath,
+          voiceNoteDurationMs: _voiceDurationMs,
         );
   }
 
@@ -566,6 +574,16 @@ class _CreateMilestoneViewState extends State<_CreateMilestoneView> {
                       onPickImages: _pickImages,
                       onPickVideo: _pickVideo,
                       onRemoveDraft: _removeMediaAt,
+                    ),
+                    const SizedBox(height: AppTheme.spaceLg),
+                    MilestoneVoiceSection(
+                      enabled: !isSubmitting,
+                      path: _voicePath,
+                      durationMs: _voiceDurationMs,
+                      onChanged: (path, duration) => setState(() {
+                        _voicePath = path;
+                        _voiceDurationMs = duration;
+                      }),
                     ),
                     const SizedBox(height: AppTheme.spaceLg),
                     MilestoneFormRow(
@@ -694,6 +712,9 @@ class _EditMilestoneViewState extends State<_EditMilestoneView> {
   bool _loadingCategories = true;
   MilestoneLocationData? _pickedPlace;
   int? _savedLocationId;
+  String? _voicePath;
+  int? _voiceDurationMs;
+  bool _voiceCleared = false;
   final _placeAutocomplete = PlaceAutocompleteService();
 
   final List<PersonCollection> _participants = [];
@@ -728,6 +749,8 @@ class _EditMilestoneViewState extends State<_EditMilestoneView> {
     _protagonistIds
       ..clear()
       ..addAll(widget.milestone.protagonistIds);
+    _voicePath = widget.milestone.voiceNotePath;
+    _voiceDurationMs = widget.milestone.voiceNoteDurationMs;
 
     final existingName = (widget.milestone.locationName ?? '').trim();
     if (existingName.isNotEmpty) {
@@ -985,6 +1008,7 @@ class _EditMilestoneViewState extends State<_EditMilestoneView> {
         hasMedia: _existingMedia.isNotEmpty || _newMedia.isNotEmpty,
         hasLocation: _pickedPlace != null,
         hasPeople: _participants.isNotEmpty,
+        hasVoice: !_voiceCleared && (_voicePath ?? '').trim().isNotEmpty,
       );
 
   void _submit(BuildContext context) {
@@ -1023,6 +1047,9 @@ class _EditMilestoneViewState extends State<_EditMilestoneView> {
           newMediaFiles: _newMedia.map((m) => m.file).toList(),
           newMediaTypes: _newMedia.map((m) => m.type).toList(),
           galleryCoverIndex: cover,
+          voiceNotePath: _voiceCleared ? null : _voicePath,
+          voiceNoteDurationMs: _voiceCleared ? null : _voiceDurationMs,
+          clearVoiceNote: _voiceCleared,
         );
   }
 
@@ -1112,6 +1139,17 @@ class _EditMilestoneViewState extends State<_EditMilestoneView> {
                       onPickVideo: _pickVideo,
                       onRemoveExisting: _removeExistingMediaAt,
                       onRemoveDraft: _removeNewMediaAt,
+                    ),
+                    const SizedBox(height: AppTheme.spaceLg),
+                    MilestoneVoiceSection(
+                      enabled: !isSubmitting,
+                      path: _voiceCleared ? null : _voicePath,
+                      durationMs: _voiceCleared ? null : _voiceDurationMs,
+                      onChanged: (path, duration) => setState(() {
+                        _voicePath = path;
+                        _voiceDurationMs = duration;
+                        _voiceCleared = path == null;
+                      }),
                     ),
                     const SizedBox(height: AppTheme.spaceLg),
                     MilestoneFormRow(

@@ -24,6 +24,8 @@ abstract class MilestoneRepository {
     String? imageBase64,
     List<String> localMediaPaths = const [],
     List<MediaType> localMediaTypes = const [],
+    String? voiceNotePath,
+    int? voiceNoteDurationMs,
   });
 
   Future<Either<Failure, List<Milestone>>> getMilestones();
@@ -57,6 +59,9 @@ abstract class MilestoneRepository {
     List<File> newMediaFiles = const [],
     List<MediaType> newMediaTypes = const [],
     int? galleryCoverIndex,
+    String? voiceNotePath,
+    int? voiceNoteDurationMs,
+    bool clearVoiceNote = false,
   });
 
   /// Medio que se muestra en el timeline y en el encabezado del detalle.

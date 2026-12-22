@@ -146,6 +146,16 @@ const MilestoneCollectionSchema = CollectionSchema(
       id: 24,
       name: r'userId',
       type: IsarType.string,
+    ),
+    r'voiceNoteDurationMs': PropertySchema(
+      id: 25,
+      name: r'voiceNoteDurationMs',
+      type: IsarType.long,
+    ),
+    r'voiceNotePath': PropertySchema(
+      id: 26,
+      name: r'voiceNotePath',
+      type: IsarType.string,
     )
   },
   estimateSize: _milestoneCollectionEstimateSize,
@@ -273,6 +283,12 @@ int _milestoneCollectionEstimateSize(
   }
   bytesCount += 3 + object.title.length * 3;
   bytesCount += 3 + object.userId.length * 3;
+  {
+    final value = object.voiceNotePath;
+    if (value != null) {
+      bytesCount += 3 + value.length * 3;
+    }
+  }
   return bytesCount;
 }
 
@@ -322,6 +338,8 @@ void _milestoneCollectionSerialize(
   writer.writeStringList(offsets[22], object.tags);
   writer.writeString(offsets[23], object.title);
   writer.writeString(offsets[24], object.userId);
+  writer.writeLong(offsets[25], object.voiceNoteDurationMs);
+  writer.writeString(offsets[26], object.voiceNotePath);
 }
 
 MilestoneCollection _milestoneCollectionDeserialize(
@@ -375,6 +393,8 @@ MilestoneCollection _milestoneCollectionDeserialize(
   object.tags = reader.readStringList(offsets[22]) ?? [];
   object.title = reader.readString(offsets[23]);
   object.userId = reader.readString(offsets[24]);
+  object.voiceNoteDurationMs = reader.readLongOrNull(offsets[25]);
+  object.voiceNotePath = reader.readStringOrNull(offsets[26]);
   return object;
 }
 
@@ -453,6 +473,10 @@ P _milestoneCollectionDeserializeProp<P>(
       return (reader.readString(offset)) as P;
     case 24:
       return (reader.readString(offset)) as P;
+    case 25:
+      return (reader.readLongOrNull(offset)) as P;
+    case 26:
+      return (reader.readStringOrNull(offset)) as P;
     default:
       throw IsarError('Unknown property with id $propertyId');
   }
@@ -3498,6 +3522,234 @@ extension MilestoneCollectionQueryFilter on QueryBuilder<MilestoneCollection,
       ));
     });
   }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      voiceNoteDurationMsIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(const FilterCondition.isNull(
+        property: r'voiceNoteDurationMs',
+      ));
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      voiceNoteDurationMsIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(const FilterCondition.isNotNull(
+        property: r'voiceNoteDurationMs',
+      ));
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      voiceNoteDurationMsEqualTo(int? value) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'voiceNoteDurationMs',
+        value: value,
+      ));
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      voiceNoteDurationMsGreaterThan(
+    int? value, {
+    bool include = false,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        include: include,
+        property: r'voiceNoteDurationMs',
+        value: value,
+      ));
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      voiceNoteDurationMsLessThan(
+    int? value, {
+    bool include = false,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.lessThan(
+        include: include,
+        property: r'voiceNoteDurationMs',
+        value: value,
+      ));
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      voiceNoteDurationMsBetween(
+    int? lower,
+    int? upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.between(
+        property: r'voiceNoteDurationMs',
+        lower: lower,
+        includeLower: includeLower,
+        upper: upper,
+        includeUpper: includeUpper,
+      ));
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      voiceNotePathIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(const FilterCondition.isNull(
+        property: r'voiceNotePath',
+      ));
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      voiceNotePathIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(const FilterCondition.isNotNull(
+        property: r'voiceNotePath',
+      ));
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      voiceNotePathEqualTo(
+    String? value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'voiceNotePath',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      voiceNotePathGreaterThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        include: include,
+        property: r'voiceNotePath',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      voiceNotePathLessThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.lessThan(
+        include: include,
+        property: r'voiceNotePath',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      voiceNotePathBetween(
+    String? lower,
+    String? upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.between(
+        property: r'voiceNotePath',
+        lower: lower,
+        includeLower: includeLower,
+        upper: upper,
+        includeUpper: includeUpper,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      voiceNotePathStartsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.startsWith(
+        property: r'voiceNotePath',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      voiceNotePathEndsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.endsWith(
+        property: r'voiceNotePath',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      voiceNotePathContains(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.contains(
+        property: r'voiceNotePath',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      voiceNotePathMatches(String pattern, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.matches(
+        property: r'voiceNotePath',
+        wildcard: pattern,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      voiceNotePathIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'voiceNotePath',
+        value: '',
+      ));
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      voiceNotePathIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        property: r'voiceNotePath',
+        value: '',
+      ));
+    });
+  }
 }
 
 extension MilestoneCollectionQueryObject on QueryBuilder<MilestoneCollection,
@@ -3794,6 +4046,34 @@ extension MilestoneCollectionQuerySortBy
       return query.addSortBy(r'userId', Sort.desc);
     });
   }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterSortBy>
+      sortByVoiceNoteDurationMs() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'voiceNoteDurationMs', Sort.asc);
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterSortBy>
+      sortByVoiceNoteDurationMsDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'voiceNoteDurationMs', Sort.desc);
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterSortBy>
+      sortByVoiceNotePath() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'voiceNotePath', Sort.asc);
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterSortBy>
+      sortByVoiceNotePathDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'voiceNotePath', Sort.desc);
+    });
+  }
 }
 
 extension MilestoneCollectionQuerySortThenBy
@@ -4077,6 +4357,34 @@ extension MilestoneCollectionQuerySortThenBy
       return query.addSortBy(r'userId', Sort.desc);
     });
   }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterSortBy>
+      thenByVoiceNoteDurationMs() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'voiceNoteDurationMs', Sort.asc);
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterSortBy>
+      thenByVoiceNoteDurationMsDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'voiceNoteDurationMs', Sort.desc);
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterSortBy>
+      thenByVoiceNotePath() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'voiceNotePath', Sort.asc);
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterSortBy>
+      thenByVoiceNotePathDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'voiceNotePath', Sort.desc);
+    });
+  }
 }
 
 extension MilestoneCollectionQueryWhereDistinct
@@ -4233,6 +4541,21 @@ extension MilestoneCollectionQueryWhereDistinct
       distinctByUserId({bool caseSensitive = true}) {
     return QueryBuilder.apply(this, (query) {
       return query.addDistinctBy(r'userId', caseSensitive: caseSensitive);
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QDistinct>
+      distinctByVoiceNoteDurationMs() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'voiceNoteDurationMs');
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QDistinct>
+      distinctByVoiceNotePath({bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'voiceNotePath',
+          caseSensitive: caseSensitive);
     });
   }
 }
@@ -4412,6 +4735,20 @@ extension MilestoneCollectionQueryProperty
   QueryBuilder<MilestoneCollection, String, QQueryOperations> userIdProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'userId');
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, int?, QQueryOperations>
+      voiceNoteDurationMsProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'voiceNoteDurationMs');
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, String?, QQueryOperations>
+      voiceNotePathProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'voiceNotePath');
     });
   }
 }

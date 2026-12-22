@@ -32,6 +32,9 @@ class EditMilestoneCubit extends Cubit<EditMilestoneState> {
     List<File> newMediaFiles = const [],
     List<MediaType> newMediaTypes = const [],
     int? galleryCoverIndex,
+    String? voiceNotePath,
+    int? voiceNoteDurationMs,
+    bool clearVoiceNote = false,
   }) async {
     emit(const EditMilestoneSubmitting());
     final result = await _updateMilestone(
@@ -53,6 +56,9 @@ class EditMilestoneCubit extends Cubit<EditMilestoneState> {
         newMediaFiles: newMediaFiles,
         newMediaTypes: newMediaTypes,
         galleryCoverIndex: galleryCoverIndex,
+        voiceNotePath: voiceNotePath,
+        voiceNoteDurationMs: voiceNoteDurationMs,
+        clearVoiceNote: clearVoiceNote,
       ),
     );
     result.fold(
