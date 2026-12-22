@@ -64,6 +64,11 @@ class MilestoneMediaSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        Text(
+          'FOTOS Y VÍDEOS',
+          style: AppTheme.kicker,
+        ),
+        const SizedBox(height: AppTheme.spaceSm),
         Row(
           children: [
             Expanded(
@@ -174,6 +179,7 @@ class MilestoneParticipantsSection extends StatelessWidget {
     required this.onAssignPhoto,
     required this.onToggleProtagonist,
     required this.onRemove,
+    this.showAddButton = true,
   });
 
   final List<PersonCollection> participants;
@@ -183,9 +189,13 @@ class MilestoneParticipantsSection extends StatelessWidget {
   final ValueChanged<PersonCollection> onAssignPhoto;
   final ValueChanged<PersonCollection> onToggleProtagonist;
   final ValueChanged<PersonCollection> onRemove;
+  final bool showAddButton;
 
   @override
   Widget build(BuildContext context) {
+    if (participants.isEmpty && !showAddButton) {
+      return const SizedBox.shrink();
+    }
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
@@ -209,12 +219,13 @@ class MilestoneParticipantsSection extends StatelessWidget {
                   ],
                 ),
         ),
-        IconButton(
-          onPressed: enabled ? () => onAdd?.call() : null,
-          icon: const Icon(Icons.person_add_outlined),
-          color: AppTheme.navy,
-          tooltip: 'Añadir persona',
-        ),
+        if (showAddButton)
+          IconButton(
+            onPressed: enabled ? () => onAdd?.call() : null,
+            icon: const Icon(Icons.person_add_outlined),
+            color: AppTheme.navy,
+            tooltip: 'Añadir persona',
+          ),
       ],
     );
   }
