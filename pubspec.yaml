@@ -63,6 +63,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/logo/lifetime_logo.svg
+    - assets/intro/estela.mp4
     - assets/fonts/OFL-PlayfairDisplay.txt
     - assets/fonts/OFL-SourceSerif4.txt
     - assets/fonts/OFL-SourceSans3.txt
