@@ -121,7 +121,7 @@ class _LocalUserProfilePageState extends State<LocalUserProfilePage> {
                                 ],
                                 const SizedBox(height: 4),
                                 Text(
-                                  'Datos guardados solo en este dispositivo',
+                                  'Datos guardados en este dispositivo',
                                   style: theme.textTheme.bodySmall?.copyWith(
                                     color: Colors.black45,
                                   ),

@@ -15,7 +15,11 @@ const kDataLeavingDeviceBody =
     'si centras el mapa de hitos en tu posición, o si pulsas el botón de posición '
     'en el selector del mapa. En «Usar ubicación actual», las coordenadas pueden '
     'enviarse al servicio de ubicación del sistema para obtener el nombre del lugar. '
-    'Drive y la sincronización en la nube están desactivados.';
+    'Drive y la sincronización en la nube están desactivados. '
+    'En Android, la copia en la nube no incluye la bitácora. '
+    'La transferencia a otro dispositivo incluye la base de datos y las fotos de personas. '
+    'Las fotos, los vídeos y las voces de los hitos no entran en esa transferencia. '
+    'En iPhone, la copia de iCloud del dispositivo incluye la bitácora.';
 
 class DataLeavingDevicePage extends StatelessWidget {
   const DataLeavingDevicePage({super.key});
