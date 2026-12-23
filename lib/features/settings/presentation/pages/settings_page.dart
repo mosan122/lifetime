@@ -31,6 +31,7 @@ import 'manage_categories_page.dart';
 import 'storage_usage_page.dart';
 import '../../../milestones/presentation/widgets/person_avatar_badge.dart'
     show PersonCircleAvatar, faceImageWidgetCacheKey;
+import '../../../profile/presentation/pages/data_leaving_device_page.dart';
 import '../../../profile/presentation/pages/local_user_profile_page.dart';
 import '../../../profile/presentation/widgets/profile_timeline_hint.dart';
 import '../../../profile/presentation/pages/profile_page.dart';
@@ -292,6 +293,17 @@ class _SettingsView extends StatelessWidget {
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
                   builder: (_) => const ManageCategoriesPage(),
+                ),
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.privacy_tip_outlined, color: AppTheme.navy),
+              title: const Text(kDataLeavingDeviceTitle),
+              subtitle: const Text('Mapa, búsqueda de lugares y ubicación'),
+              trailing: const Icon(Icons.chevron_right, color: AppTheme.navy),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const DataLeavingDevicePage(),
                 ),
               ),
             ),

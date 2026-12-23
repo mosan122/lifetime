@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lifetime/core/theme/app_theme.dart';
+import 'package:lifetime/features/profile/presentation/pages/data_leaving_device_page.dart';
 import 'package:lifetime/features/profile/presentation/pages/local_onboarding_view.dart';
 import 'package:lifetime/features/profile/presentation/widgets/profile_timeline_hint.dart';
 import 'package:lifetime/features/milestones/data/models/local/person_collection.dart';
@@ -17,8 +18,15 @@ void main() {
     expect(find.text('Tu vida, escrita por ti'), findsOneWidget);
     expect(find.text('Continuar'), findsOneWidget);
     expect(find.text(kOnboardingPrivacyNote), findsOneWidget);
+    expect(find.text(kDataLeavingDeviceTitle), findsOneWidget);
     expect(find.text('Fecha de nacimiento'), findsNothing);
     expect(find.text('Añadir foto'), findsNothing);
+
+    await tester.tap(find.text(kDataLeavingDeviceTitle));
+    await tester.pumpAndSettle();
+    expect(find.text(kDataLeavingDeviceBody), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
 
     await tester.tap(find.text('Continuar'));
     await tester.pumpAndSettle();

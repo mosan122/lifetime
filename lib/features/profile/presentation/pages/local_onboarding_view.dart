@@ -6,13 +6,12 @@ import '../../../../injection_container.dart';
 import '../../../milestones/data/datasources/isar_person_datasource.dart';
 import '../../../milestones/data/models/local/person_collection.dart';
 import '../../../home/presentation/pages/main_shell_page.dart';
+import 'data_leaving_device_page.dart';
 
-/// Texto de privacidad del onboarding. El mapa y Nominatim sí usan red.
+/// Resumen de privacidad del onboarding. El detalle está en [DataLeavingDevicePage].
 const kOnboardingPrivacyNote =
     'Tu bitácora se guarda en este dispositivo. No hace falta cuenta. '
-    'El mapa y la búsqueda de lugares usan internet (OpenStreetMap) y envían '
-    'el texto que escribes o las coordenadas. La ubicación del teléfono solo '
-    'se usa si pulsas «Usar ubicación actual».';
+    'El mapa y la búsqueda de lugares usan internet.';
 
 /// Onboarding 100% local: sustituye al login clásico cuando la nube está
 /// desactivada. Crea el nodo raíz ("yo") en Isar y entra a la bitácora.
@@ -100,6 +99,19 @@ class _LocalOnboardingViewState extends State<LocalOnboardingView> {
           const Text(
             kOnboardingPrivacyNote,
             style: AppTheme.uiSecondary,
+          ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const DataLeavingDevicePage(),
+                  ),
+                );
+              },
+              child: const Text(kDataLeavingDeviceTitle),
+            ),
           ),
           const Spacer(),
           FilledButton(
