@@ -15,4 +15,10 @@ void main() {
     expect(find.text(kDataLeavingDeviceTitle), findsOneWidget);
     expect(find.text(kDataLeavingDeviceBody), findsOneWidget);
   });
+
+  test('el texto dice que el contorno envía coordenadas a OpenStreetMap', () {
+    expect(kDataLeavingDeviceBody, contains('guardar un hito con lugar'));
+    expect(kDataLeavingDeviceBody, contains('abrir un hito antiguo'));
+    expect(kDataLeavingDeviceBody, contains('OpenStreetMap'));
+  });
 }

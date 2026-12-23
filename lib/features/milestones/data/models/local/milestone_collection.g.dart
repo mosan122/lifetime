@@ -23,142 +23,163 @@ const MilestoneCollectionSchema = CollectionSchema(
       name: r'categoryId',
       type: IsarType.string,
     ),
-    r'createdAt': PropertySchema(
+    r'contourLatitudes': PropertySchema(
       id: 1,
+      name: r'contourLatitudes',
+      type: IsarType.doubleList,
+    ),
+    r'contourLongitudes': PropertySchema(
+      id: 2,
+      name: r'contourLongitudes',
+      type: IsarType.doubleList,
+    ),
+    r'contourName': PropertySchema(
+      id: 3,
+      name: r'contourName',
+      type: IsarType.string,
+    ),
+    r'createdAt': PropertySchema(
+      id: 4,
       name: r'createdAt',
       type: IsarType.dateTime,
     ),
     r'description': PropertySchema(
-      id: 2,
+      id: 5,
       name: r'description',
       type: IsarType.string,
     ),
     r'driveFileId': PropertySchema(
-      id: 3,
+      id: 6,
       name: r'driveFileId',
       type: IsarType.string,
     ),
     r'driveFolderId': PropertySchema(
-      id: 4,
+      id: 7,
       name: r'driveFolderId',
       type: IsarType.string,
     ),
     r'eventDate': PropertySchema(
-      id: 5,
+      id: 8,
       name: r'eventDate',
       type: IsarType.dateTime,
     ),
     r'galleryCoverIndex': PropertySchema(
-      id: 6,
+      id: 9,
       name: r'galleryCoverIndex',
       type: IsarType.long,
     ),
     r'id': PropertySchema(
-      id: 7,
+      id: 10,
       name: r'id',
       type: IsarType.string,
     ),
     r'isDeleted': PropertySchema(
-      id: 8,
+      id: 11,
       name: r'isDeleted',
       type: IsarType.bool,
     ),
     r'isPublic': PropertySchema(
-      id: 9,
+      id: 12,
       name: r'isPublic',
       type: IsarType.bool,
     ),
     r'isSynced': PropertySchema(
-      id: 10,
+      id: 13,
       name: r'isSynced',
       type: IsarType.bool,
     ),
     r'latitude': PropertySchema(
-      id: 11,
+      id: 14,
       name: r'latitude',
       type: IsarType.double,
     ),
     r'location': PropertySchema(
-      id: 12,
+      id: 15,
       name: r'location',
       type: IsarType.object,
       target: r'MilestoneLocationDataEmbed',
     ),
     r'locationName': PropertySchema(
-      id: 13,
+      id: 16,
       name: r'locationName',
       type: IsarType.string,
     ),
     r'longitude': PropertySchema(
-      id: 14,
+      id: 17,
       name: r'longitude',
       type: IsarType.double,
     ),
     r'media': PropertySchema(
-      id: 15,
+      id: 18,
       name: r'media',
       type: IsarType.objectList,
       target: r'MediaAssetEmbed',
     ),
     r'mediaItems': PropertySchema(
-      id: 16,
+      id: 19,
       name: r'mediaItems',
       type: IsarType.objectList,
       target: r'MediaItemEmbed',
     ),
     r'participants': PropertySchema(
-      id: 17,
+      id: 20,
       name: r'participants',
       type: IsarType.stringList,
     ),
     r'protagonists': PropertySchema(
-      id: 18,
+      id: 21,
       name: r'protagonists',
       type: IsarType.stringList,
     ),
     r'savedLocationId': PropertySchema(
-      id: 19,
+      id: 22,
       name: r'savedLocationId',
       type: IsarType.long,
     ),
     r'supabaseId': PropertySchema(
-      id: 20,
+      id: 23,
       name: r'supabaseId',
       type: IsarType.string,
     ),
     r'syncStatus': PropertySchema(
-      id: 21,
+      id: 24,
       name: r'syncStatus',
       type: IsarType.string,
       enumMap: _MilestoneCollectionsyncStatusEnumValueMap,
     ),
     r'tags': PropertySchema(
-      id: 22,
+      id: 25,
       name: r'tags',
       type: IsarType.stringList,
     ),
     r'title': PropertySchema(
-      id: 23,
+      id: 26,
       name: r'title',
       type: IsarType.string,
     ),
     r'userId': PropertySchema(
-      id: 24,
+      id: 27,
       name: r'userId',
       type: IsarType.string,
     ),
     r'voiceNoteDurationMs': PropertySchema(
-      id: 25,
+      id: 28,
       name: r'voiceNoteDurationMs',
       type: IsarType.long,
     ),
     r'voiceNotePath': PropertySchema(
-      id: 26,
+      id: 29,
       name: r'voiceNotePath',
       type: IsarType.string,
     ),
+    r'voiceNotes': PropertySchema(
+      id: 30,
+      name: r'voiceNotes',
+      type: IsarType.objectList,
+      target: r'VoiceNoteEmbed',
+    ),
     r'zzDatePrecision': PropertySchema(
-      id: 27,
+      id: 31,
       name: r'zzDatePrecision',
       type: IsarType.string,
     )
@@ -187,7 +208,8 @@ const MilestoneCollectionSchema = CollectionSchema(
   embeddedSchemas: {
     r'MilestoneLocationDataEmbed': MilestoneLocationDataEmbedSchema,
     r'MediaAssetEmbed': MediaAssetEmbedSchema,
-    r'MediaItemEmbed': MediaItemEmbedSchema
+    r'MediaItemEmbed': MediaItemEmbedSchema,
+    r'VoiceNoteEmbed': VoiceNoteEmbedSchema
   },
   getId: _milestoneCollectionGetId,
   getLinks: _milestoneCollectionGetLinks,
@@ -203,6 +225,14 @@ int _milestoneCollectionEstimateSize(
   var bytesCount = offsets.last;
   {
     final value = object.categoryId;
+    if (value != null) {
+      bytesCount += 3 + value.length * 3;
+    }
+  }
+  bytesCount += 3 + object.contourLatitudes.length * 8;
+  bytesCount += 3 + object.contourLongitudes.length * 8;
+  {
+    final value = object.contourName;
     if (value != null) {
       bytesCount += 3 + value.length * 3;
     }
@@ -294,6 +324,15 @@ int _milestoneCollectionEstimateSize(
       bytesCount += 3 + value.length * 3;
     }
   }
+  bytesCount += 3 + object.voiceNotes.length * 3;
+  {
+    final offsets = allOffsets[VoiceNoteEmbed]!;
+    for (var i = 0; i < object.voiceNotes.length; i++) {
+      final value = object.voiceNotes[i];
+      bytesCount +=
+          VoiceNoteEmbedSchema.estimateSize(value, offsets, allOffsets);
+    }
+  }
   {
     final value = object.datePrecision;
     if (value != null) {
@@ -310,48 +349,57 @@ void _milestoneCollectionSerialize(
   Map<Type, List<int>> allOffsets,
 ) {
   writer.writeString(offsets[0], object.categoryId);
-  writer.writeDateTime(offsets[1], object.createdAt);
-  writer.writeString(offsets[2], object.description);
-  writer.writeString(offsets[3], object.driveFileId);
-  writer.writeString(offsets[4], object.driveFolderId);
-  writer.writeDateTime(offsets[5], object.eventDate);
-  writer.writeLong(offsets[6], object.galleryCoverIndex);
-  writer.writeString(offsets[7], object.id);
-  writer.writeBool(offsets[8], object.isDeleted);
-  writer.writeBool(offsets[9], object.isPublic);
-  writer.writeBool(offsets[10], object.isSynced);
-  writer.writeDouble(offsets[11], object.latitude);
+  writer.writeDoubleList(offsets[1], object.contourLatitudes);
+  writer.writeDoubleList(offsets[2], object.contourLongitudes);
+  writer.writeString(offsets[3], object.contourName);
+  writer.writeDateTime(offsets[4], object.createdAt);
+  writer.writeString(offsets[5], object.description);
+  writer.writeString(offsets[6], object.driveFileId);
+  writer.writeString(offsets[7], object.driveFolderId);
+  writer.writeDateTime(offsets[8], object.eventDate);
+  writer.writeLong(offsets[9], object.galleryCoverIndex);
+  writer.writeString(offsets[10], object.id);
+  writer.writeBool(offsets[11], object.isDeleted);
+  writer.writeBool(offsets[12], object.isPublic);
+  writer.writeBool(offsets[13], object.isSynced);
+  writer.writeDouble(offsets[14], object.latitude);
   writer.writeObject<MilestoneLocationDataEmbed>(
-    offsets[12],
+    offsets[15],
     allOffsets,
     MilestoneLocationDataEmbedSchema.serialize,
     object.location,
   );
-  writer.writeString(offsets[13], object.locationName);
-  writer.writeDouble(offsets[14], object.longitude);
+  writer.writeString(offsets[16], object.locationName);
+  writer.writeDouble(offsets[17], object.longitude);
   writer.writeObjectList<MediaAssetEmbed>(
-    offsets[15],
+    offsets[18],
     allOffsets,
     MediaAssetEmbedSchema.serialize,
     object.media,
   );
   writer.writeObjectList<MediaItemEmbed>(
-    offsets[16],
+    offsets[19],
     allOffsets,
     MediaItemEmbedSchema.serialize,
     object.mediaItems,
   );
-  writer.writeStringList(offsets[17], object.participants);
-  writer.writeStringList(offsets[18], object.protagonists);
-  writer.writeLong(offsets[19], object.savedLocationId);
-  writer.writeString(offsets[20], object.supabaseId);
-  writer.writeString(offsets[21], object.syncStatus.name);
-  writer.writeStringList(offsets[22], object.tags);
-  writer.writeString(offsets[23], object.title);
-  writer.writeString(offsets[24], object.userId);
-  writer.writeLong(offsets[25], object.voiceNoteDurationMs);
-  writer.writeString(offsets[26], object.voiceNotePath);
-  writer.writeString(offsets[27], object.datePrecision);
+  writer.writeStringList(offsets[20], object.participants);
+  writer.writeStringList(offsets[21], object.protagonists);
+  writer.writeLong(offsets[22], object.savedLocationId);
+  writer.writeString(offsets[23], object.supabaseId);
+  writer.writeString(offsets[24], object.syncStatus.name);
+  writer.writeStringList(offsets[25], object.tags);
+  writer.writeString(offsets[26], object.title);
+  writer.writeString(offsets[27], object.userId);
+  writer.writeLong(offsets[28], object.voiceNoteDurationMs);
+  writer.writeString(offsets[29], object.voiceNotePath);
+  writer.writeObjectList<VoiceNoteEmbed>(
+    offsets[30],
+    allOffsets,
+    VoiceNoteEmbedSchema.serialize,
+    object.voiceNotes,
+  );
+  writer.writeString(offsets[31], object.datePrecision);
 }
 
 MilestoneCollection _milestoneCollectionDeserialize(
@@ -362,52 +410,62 @@ MilestoneCollection _milestoneCollectionDeserialize(
 ) {
   final object = MilestoneCollection();
   object.categoryId = reader.readStringOrNull(offsets[0]);
-  object.createdAt = reader.readDateTime(offsets[1]);
-  object.description = reader.readStringOrNull(offsets[2]);
-  object.driveFileId = reader.readStringOrNull(offsets[3]);
-  object.driveFolderId = reader.readStringOrNull(offsets[4]);
-  object.eventDate = reader.readDateTime(offsets[5]);
-  object.galleryCoverIndex = reader.readLong(offsets[6]);
-  object.id = reader.readString(offsets[7]);
-  object.isDeleted = reader.readBool(offsets[8]);
-  object.isPublic = reader.readBool(offsets[9]);
-  object.isSynced = reader.readBool(offsets[10]);
+  object.contourLatitudes = reader.readDoubleList(offsets[1]) ?? [];
+  object.contourLongitudes = reader.readDoubleList(offsets[2]) ?? [];
+  object.contourName = reader.readStringOrNull(offsets[3]);
+  object.createdAt = reader.readDateTime(offsets[4]);
+  object.description = reader.readStringOrNull(offsets[5]);
+  object.driveFileId = reader.readStringOrNull(offsets[6]);
+  object.driveFolderId = reader.readStringOrNull(offsets[7]);
+  object.eventDate = reader.readDateTime(offsets[8]);
+  object.galleryCoverIndex = reader.readLong(offsets[9]);
+  object.id = reader.readString(offsets[10]);
+  object.isDeleted = reader.readBool(offsets[11]);
+  object.isPublic = reader.readBool(offsets[12]);
+  object.isSynced = reader.readBool(offsets[13]);
   object.isarId = id;
-  object.latitude = reader.readDoubleOrNull(offsets[11]);
+  object.latitude = reader.readDoubleOrNull(offsets[14]);
   object.location = reader.readObjectOrNull<MilestoneLocationDataEmbed>(
-    offsets[12],
+    offsets[15],
     MilestoneLocationDataEmbedSchema.deserialize,
     allOffsets,
   );
-  object.locationName = reader.readStringOrNull(offsets[13]);
-  object.longitude = reader.readDoubleOrNull(offsets[14]);
+  object.locationName = reader.readStringOrNull(offsets[16]);
+  object.longitude = reader.readDoubleOrNull(offsets[17]);
   object.media = reader.readObjectList<MediaAssetEmbed>(
-        offsets[15],
+        offsets[18],
         MediaAssetEmbedSchema.deserialize,
         allOffsets,
         MediaAssetEmbed(),
       ) ??
       [];
   object.mediaItems = reader.readObjectList<MediaItemEmbed>(
-        offsets[16],
+        offsets[19],
         MediaItemEmbedSchema.deserialize,
         allOffsets,
         MediaItemEmbed(),
       ) ??
       [];
-  object.participants = reader.readStringList(offsets[17]) ?? [];
-  object.protagonists = reader.readStringList(offsets[18]) ?? [];
-  object.savedLocationId = reader.readLongOrNull(offsets[19]);
-  object.supabaseId = reader.readStringOrNull(offsets[20]);
+  object.participants = reader.readStringList(offsets[20]) ?? [];
+  object.protagonists = reader.readStringList(offsets[21]) ?? [];
+  object.savedLocationId = reader.readLongOrNull(offsets[22]);
+  object.supabaseId = reader.readStringOrNull(offsets[23]);
   object.syncStatus = _MilestoneCollectionsyncStatusValueEnumMap[
-          reader.readStringOrNull(offsets[21])] ??
+          reader.readStringOrNull(offsets[24])] ??
       SyncStatus.synced;
-  object.tags = reader.readStringList(offsets[22]) ?? [];
-  object.title = reader.readString(offsets[23]);
-  object.userId = reader.readString(offsets[24]);
-  object.voiceNoteDurationMs = reader.readLongOrNull(offsets[25]);
-  object.voiceNotePath = reader.readStringOrNull(offsets[26]);
-  object.datePrecision = reader.readStringOrNull(offsets[27]);
+  object.tags = reader.readStringList(offsets[25]) ?? [];
+  object.title = reader.readString(offsets[26]);
+  object.userId = reader.readString(offsets[27]);
+  object.voiceNoteDurationMs = reader.readLongOrNull(offsets[28]);
+  object.voiceNotePath = reader.readStringOrNull(offsets[29]);
+  object.voiceNotes = reader.readObjectList<VoiceNoteEmbed>(
+        offsets[30],
+        VoiceNoteEmbedSchema.deserialize,
+        allOffsets,
+        VoiceNoteEmbed(),
+      ) ??
+      [];
+  object.datePrecision = reader.readStringOrNull(offsets[31]);
   return object;
 }
 
@@ -421,38 +479,44 @@ P _milestoneCollectionDeserializeProp<P>(
     case 0:
       return (reader.readStringOrNull(offset)) as P;
     case 1:
-      return (reader.readDateTime(offset)) as P;
+      return (reader.readDoubleList(offset) ?? []) as P;
     case 2:
-      return (reader.readStringOrNull(offset)) as P;
+      return (reader.readDoubleList(offset) ?? []) as P;
     case 3:
       return (reader.readStringOrNull(offset)) as P;
     case 4:
-      return (reader.readStringOrNull(offset)) as P;
-    case 5:
       return (reader.readDateTime(offset)) as P;
+    case 5:
+      return (reader.readStringOrNull(offset)) as P;
     case 6:
-      return (reader.readLong(offset)) as P;
+      return (reader.readStringOrNull(offset)) as P;
     case 7:
-      return (reader.readString(offset)) as P;
+      return (reader.readStringOrNull(offset)) as P;
     case 8:
-      return (reader.readBool(offset)) as P;
+      return (reader.readDateTime(offset)) as P;
     case 9:
-      return (reader.readBool(offset)) as P;
+      return (reader.readLong(offset)) as P;
     case 10:
-      return (reader.readBool(offset)) as P;
+      return (reader.readString(offset)) as P;
     case 11:
-      return (reader.readDoubleOrNull(offset)) as P;
+      return (reader.readBool(offset)) as P;
     case 12:
+      return (reader.readBool(offset)) as P;
+    case 13:
+      return (reader.readBool(offset)) as P;
+    case 14:
+      return (reader.readDoubleOrNull(offset)) as P;
+    case 15:
       return (reader.readObjectOrNull<MilestoneLocationDataEmbed>(
         offset,
         MilestoneLocationDataEmbedSchema.deserialize,
         allOffsets,
       )) as P;
-    case 13:
+    case 16:
       return (reader.readStringOrNull(offset)) as P;
-    case 14:
+    case 17:
       return (reader.readDoubleOrNull(offset)) as P;
-    case 15:
+    case 18:
       return (reader.readObjectList<MediaAssetEmbed>(
             offset,
             MediaAssetEmbedSchema.deserialize,
@@ -460,7 +524,7 @@ P _milestoneCollectionDeserializeProp<P>(
             MediaAssetEmbed(),
           ) ??
           []) as P;
-    case 16:
+    case 19:
       return (reader.readObjectList<MediaItemEmbed>(
             offset,
             MediaItemEmbedSchema.deserialize,
@@ -468,29 +532,37 @@ P _milestoneCollectionDeserializeProp<P>(
             MediaItemEmbed(),
           ) ??
           []) as P;
-    case 17:
-      return (reader.readStringList(offset) ?? []) as P;
-    case 18:
-      return (reader.readStringList(offset) ?? []) as P;
-    case 19:
-      return (reader.readLongOrNull(offset)) as P;
     case 20:
-      return (reader.readStringOrNull(offset)) as P;
+      return (reader.readStringList(offset) ?? []) as P;
     case 21:
+      return (reader.readStringList(offset) ?? []) as P;
+    case 22:
+      return (reader.readLongOrNull(offset)) as P;
+    case 23:
+      return (reader.readStringOrNull(offset)) as P;
+    case 24:
       return (_MilestoneCollectionsyncStatusValueEnumMap[
               reader.readStringOrNull(offset)] ??
           SyncStatus.synced) as P;
-    case 22:
-      return (reader.readStringList(offset) ?? []) as P;
-    case 23:
-      return (reader.readString(offset)) as P;
-    case 24:
-      return (reader.readString(offset)) as P;
     case 25:
-      return (reader.readLongOrNull(offset)) as P;
+      return (reader.readStringList(offset) ?? []) as P;
     case 26:
-      return (reader.readStringOrNull(offset)) as P;
+      return (reader.readString(offset)) as P;
     case 27:
+      return (reader.readString(offset)) as P;
+    case 28:
+      return (reader.readLongOrNull(offset)) as P;
+    case 29:
+      return (reader.readStringOrNull(offset)) as P;
+    case 30:
+      return (reader.readObjectList<VoiceNoteEmbed>(
+            offset,
+            VoiceNoteEmbedSchema.deserialize,
+            allOffsets,
+            VoiceNoteEmbed(),
+          ) ??
+          []) as P;
+    case 31:
       return (reader.readStringOrNull(offset)) as P;
     default:
       throw IsarError('Unknown property with id $propertyId');
@@ -852,6 +924,470 @@ extension MilestoneCollectionQueryFilter on QueryBuilder<MilestoneCollection,
     return QueryBuilder.apply(this, (query) {
       return query.addFilterCondition(FilterCondition.greaterThan(
         property: r'categoryId',
+        value: '',
+      ));
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      contourLatitudesElementEqualTo(
+    double value, {
+    double epsilon = Query.epsilon,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'contourLatitudes',
+        value: value,
+        epsilon: epsilon,
+      ));
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      contourLatitudesElementGreaterThan(
+    double value, {
+    bool include = false,
+    double epsilon = Query.epsilon,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        include: include,
+        property: r'contourLatitudes',
+        value: value,
+        epsilon: epsilon,
+      ));
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      contourLatitudesElementLessThan(
+    double value, {
+    bool include = false,
+    double epsilon = Query.epsilon,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.lessThan(
+        include: include,
+        property: r'contourLatitudes',
+        value: value,
+        epsilon: epsilon,
+      ));
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      contourLatitudesElementBetween(
+    double lower,
+    double upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    double epsilon = Query.epsilon,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.between(
+        property: r'contourLatitudes',
+        lower: lower,
+        includeLower: includeLower,
+        upper: upper,
+        includeUpper: includeUpper,
+        epsilon: epsilon,
+      ));
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      contourLatitudesLengthEqualTo(int length) {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(
+        r'contourLatitudes',
+        length,
+        true,
+        length,
+        true,
+      );
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      contourLatitudesIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(
+        r'contourLatitudes',
+        0,
+        true,
+        0,
+        true,
+      );
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      contourLatitudesIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(
+        r'contourLatitudes',
+        0,
+        false,
+        999999,
+        true,
+      );
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      contourLatitudesLengthLessThan(
+    int length, {
+    bool include = false,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(
+        r'contourLatitudes',
+        0,
+        true,
+        length,
+        include,
+      );
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      contourLatitudesLengthGreaterThan(
+    int length, {
+    bool include = false,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(
+        r'contourLatitudes',
+        length,
+        include,
+        999999,
+        true,
+      );
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      contourLatitudesLengthBetween(
+    int lower,
+    int upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(
+        r'contourLatitudes',
+        lower,
+        includeLower,
+        upper,
+        includeUpper,
+      );
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      contourLongitudesElementEqualTo(
+    double value, {
+    double epsilon = Query.epsilon,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'contourLongitudes',
+        value: value,
+        epsilon: epsilon,
+      ));
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      contourLongitudesElementGreaterThan(
+    double value, {
+    bool include = false,
+    double epsilon = Query.epsilon,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        include: include,
+        property: r'contourLongitudes',
+        value: value,
+        epsilon: epsilon,
+      ));
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      contourLongitudesElementLessThan(
+    double value, {
+    bool include = false,
+    double epsilon = Query.epsilon,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.lessThan(
+        include: include,
+        property: r'contourLongitudes',
+        value: value,
+        epsilon: epsilon,
+      ));
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      contourLongitudesElementBetween(
+    double lower,
+    double upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    double epsilon = Query.epsilon,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.between(
+        property: r'contourLongitudes',
+        lower: lower,
+        includeLower: includeLower,
+        upper: upper,
+        includeUpper: includeUpper,
+        epsilon: epsilon,
+      ));
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      contourLongitudesLengthEqualTo(int length) {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(
+        r'contourLongitudes',
+        length,
+        true,
+        length,
+        true,
+      );
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      contourLongitudesIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(
+        r'contourLongitudes',
+        0,
+        true,
+        0,
+        true,
+      );
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      contourLongitudesIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(
+        r'contourLongitudes',
+        0,
+        false,
+        999999,
+        true,
+      );
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      contourLongitudesLengthLessThan(
+    int length, {
+    bool include = false,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(
+        r'contourLongitudes',
+        0,
+        true,
+        length,
+        include,
+      );
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      contourLongitudesLengthGreaterThan(
+    int length, {
+    bool include = false,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(
+        r'contourLongitudes',
+        length,
+        include,
+        999999,
+        true,
+      );
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      contourLongitudesLengthBetween(
+    int lower,
+    int upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(
+        r'contourLongitudes',
+        lower,
+        includeLower,
+        upper,
+        includeUpper,
+      );
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      contourNameIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(const FilterCondition.isNull(
+        property: r'contourName',
+      ));
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      contourNameIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(const FilterCondition.isNotNull(
+        property: r'contourName',
+      ));
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      contourNameEqualTo(
+    String? value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'contourName',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      contourNameGreaterThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        include: include,
+        property: r'contourName',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      contourNameLessThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.lessThan(
+        include: include,
+        property: r'contourName',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      contourNameBetween(
+    String? lower,
+    String? upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.between(
+        property: r'contourName',
+        lower: lower,
+        includeLower: includeLower,
+        upper: upper,
+        includeUpper: includeUpper,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      contourNameStartsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.startsWith(
+        property: r'contourName',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      contourNameEndsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.endsWith(
+        property: r'contourName',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      contourNameContains(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.contains(
+        property: r'contourName',
+        value: value,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      contourNameMatches(String pattern, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.matches(
+        property: r'contourName',
+        wildcard: pattern,
+        caseSensitive: caseSensitive,
+      ));
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      contourNameIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'contourName',
+        value: '',
+      ));
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      contourNameIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        property: r'contourName',
         value: '',
       ));
     });
@@ -3767,6 +4303,95 @@ extension MilestoneCollectionQueryFilter on QueryBuilder<MilestoneCollection,
   }
 
   QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      voiceNotesLengthEqualTo(int length) {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(
+        r'voiceNotes',
+        length,
+        true,
+        length,
+        true,
+      );
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      voiceNotesIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(
+        r'voiceNotes',
+        0,
+        true,
+        0,
+        true,
+      );
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      voiceNotesIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(
+        r'voiceNotes',
+        0,
+        false,
+        999999,
+        true,
+      );
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      voiceNotesLengthLessThan(
+    int length, {
+    bool include = false,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(
+        r'voiceNotes',
+        0,
+        true,
+        length,
+        include,
+      );
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      voiceNotesLengthGreaterThan(
+    int length, {
+    bool include = false,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(
+        r'voiceNotes',
+        length,
+        include,
+        999999,
+        true,
+      );
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      voiceNotesLengthBetween(
+    int lower,
+    int upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(
+        r'voiceNotes',
+        lower,
+        includeLower,
+        upper,
+        includeUpper,
+      );
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
       datePrecisionIsNull() {
     return QueryBuilder.apply(this, (query) {
       return query.addFilterCondition(const FilterCondition.isNull(
@@ -3943,6 +4568,13 @@ extension MilestoneCollectionQueryObject on QueryBuilder<MilestoneCollection,
       return query.object(q, r'mediaItems');
     });
   }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterFilterCondition>
+      voiceNotesElement(FilterQuery<VoiceNoteEmbed> q) {
+    return QueryBuilder.apply(this, (query) {
+      return query.object(q, r'voiceNotes');
+    });
+  }
 }
 
 extension MilestoneCollectionQueryLinks on QueryBuilder<MilestoneCollection,
@@ -3961,6 +4593,20 @@ extension MilestoneCollectionQuerySortBy
       sortByCategoryIdDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'categoryId', Sort.desc);
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterSortBy>
+      sortByContourName() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'contourName', Sort.asc);
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterSortBy>
+      sortByContourNameDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'contourName', Sort.desc);
     });
   }
 
@@ -4272,6 +4918,20 @@ extension MilestoneCollectionQuerySortThenBy
       thenByCategoryIdDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'categoryId', Sort.desc);
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterSortBy>
+      thenByContourName() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'contourName', Sort.asc);
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QAfterSortBy>
+      thenByContourNameDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'contourName', Sort.desc);
     });
   }
 
@@ -4594,6 +5254,27 @@ extension MilestoneCollectionQueryWhereDistinct
   }
 
   QueryBuilder<MilestoneCollection, MilestoneCollection, QDistinct>
+      distinctByContourLatitudes() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'contourLatitudes');
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QDistinct>
+      distinctByContourLongitudes() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'contourLongitudes');
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QDistinct>
+      distinctByContourName({bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'contourName', caseSensitive: caseSensitive);
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, MilestoneCollection, QDistinct>
       distinctByCreatedAt() {
     return QueryBuilder.apply(this, (query) {
       return query.addDistinctBy(r'createdAt');
@@ -4780,6 +5461,27 @@ extension MilestoneCollectionQueryProperty
     });
   }
 
+  QueryBuilder<MilestoneCollection, List<double>, QQueryOperations>
+      contourLatitudesProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'contourLatitudes');
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, List<double>, QQueryOperations>
+      contourLongitudesProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'contourLongitudes');
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, String?, QQueryOperations>
+      contourNameProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'contourName');
+    });
+  }
+
   QueryBuilder<MilestoneCollection, DateTime, QQueryOperations>
       createdAtProperty() {
     return QueryBuilder.apply(this, (query) {
@@ -4954,6 +5656,13 @@ extension MilestoneCollectionQueryProperty
       voiceNotePathProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'voiceNotePath');
+    });
+  }
+
+  QueryBuilder<MilestoneCollection, List<VoiceNoteEmbed>, QQueryOperations>
+      voiceNotesProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'voiceNotes');
     });
   }
 

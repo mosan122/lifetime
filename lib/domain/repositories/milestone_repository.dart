@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:dartz/dartz.dart';
 import '../entities/media_item.dart';
 import '../entities/milestone.dart';
+import '../entities/milestone_contour.dart';
+import '../entities/milestone_voice_note.dart';
 import '../../core/failures/failure.dart';
 
 abstract class MilestoneRepository {
@@ -26,6 +28,8 @@ abstract class MilestoneRepository {
     List<MediaType> localMediaTypes = const [],
     String? voiceNotePath,
     int? voiceNoteDurationMs,
+    List<MilestoneVoiceNote> voiceNotes = const [],
+    MilestoneContour? contour,
     String datePrecision = 'day',
   });
 
@@ -63,7 +67,18 @@ abstract class MilestoneRepository {
     String? voiceNotePath,
     int? voiceNoteDurationMs,
     bool clearVoiceNote = false,
+    List<MilestoneVoiceNote>? voiceNotes,
+    MilestoneContour? contour,
+    bool clearContour = false,
+    bool clearLocation = false,
+    bool clearCoordinates = false,
     String? datePrecision,
+  });
+
+  /// Escribe solo el contorno. No toca título, medios ni voces.
+  Future<Either<Failure, Milestone>> updateMilestoneContour({
+    required String id,
+    required MilestoneContour contour,
   });
 
   /// Medio que se muestra en el timeline y en el encabezado del detalle.

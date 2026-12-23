@@ -4,6 +4,8 @@ import '../../../../core/failures/failure.dart';
 import '../../../../core/usecases/usecase.dart';
 import '../../../../domain/entities/media_item.dart';
 import '../../../../domain/entities/milestone.dart';
+import '../../../../domain/entities/milestone_contour.dart';
+import '../../../../domain/entities/milestone_voice_note.dart';
 import '../../../../domain/repositories/milestone_repository.dart';
 
 class CreateMilestoneUseCase implements UseCase<Milestone, CreateMilestoneParams> {
@@ -33,6 +35,8 @@ class CreateMilestoneUseCase implements UseCase<Milestone, CreateMilestoneParams
       localMediaTypes: params.localMediaTypes,
       voiceNotePath: params.voiceNotePath,
       voiceNoteDurationMs: params.voiceNoteDurationMs,
+      voiceNotes: params.voiceNotes,
+      contour: params.contour,
       datePrecision: params.datePrecision,
     );
   }
@@ -58,6 +62,8 @@ class CreateMilestoneParams extends Equatable {
   final List<MediaType> localMediaTypes;
   final String? voiceNotePath;
   final int? voiceNoteDurationMs;
+  final List<MilestoneVoiceNote> voiceNotes;
+  final MilestoneContour? contour;
   final String datePrecision;
 
   const CreateMilestoneParams({
@@ -80,6 +86,8 @@ class CreateMilestoneParams extends Equatable {
     this.localMediaTypes = const [],
     this.voiceNotePath,
     this.voiceNoteDurationMs,
+    this.voiceNotes = const [],
+    this.contour,
     this.datePrecision = 'day',
   });
 
@@ -104,6 +112,8 @@ class CreateMilestoneParams extends Equatable {
         localMediaTypes,
         voiceNotePath,
         voiceNoteDurationMs,
+        voiceNotes,
+        contour,
         datePrecision,
       ];
 }

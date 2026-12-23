@@ -248,7 +248,7 @@ class _SettingsView extends StatelessWidget {
         title: const Text('Importar hitos'),
         content: Text(
           'Se importarán $n hito(s). En archivos v3 también se fusionan personas, '
-          'categorías personalizadas, lugares favoritos, grupos, enlaces y relaciones '
+          'categorías personalizadas, sitios guardados, grupos, enlaces y relaciones '
           'cuando el JSON las incluya. Los hitos con el mismo id sustituyen al local. '
           'Los JSON antiguos siguen importándose; si faltan fotos o vídeos se indicará cuáles.'
           '$driveFolderHint\n\n'
@@ -378,8 +378,8 @@ class _SettingsView extends StatelessWidget {
             const _UpcomingBirthdaysTile(),
             ListTile(
               leading: const Icon(Icons.place_outlined, color: AppTheme.navy),
-              title: const Text('Lugares'),
-              subtitle: const Text('Tus lugares guardados'),
+              title: const Text('Mis sitios'),
+              subtitle: const Text('Tus sitios guardados'),
               trailing: const Icon(Icons.chevron_right, color: AppTheme.navy),
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(

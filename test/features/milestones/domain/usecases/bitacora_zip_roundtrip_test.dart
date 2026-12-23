@@ -16,6 +16,7 @@ import 'package:lifetime/data/datasources/no_cloud_milestone_remote_datasource.d
 import 'package:lifetime/data/repositories/milestone_repository_impl.dart';
 import 'package:lifetime/domain/entities/media_item.dart';
 import 'package:lifetime/domain/entities/milestone.dart';
+import 'package:lifetime/domain/entities/milestone_voice_note.dart';
 import 'package:lifetime/features/milestones/data/datasources/isar_category_datasource.dart';
 import 'package:lifetime/features/milestones/data/datasources/isar_person_datasource.dart';
 import 'package:lifetime/features/milestones/data/datasources/isar_relationship_datasource.dart';
@@ -260,6 +261,7 @@ void main() {
     final video = p.join(folder, 'clip.mp4');
     final thumb = p.join(folder, 'clip.jpg');
     final voice = p.join(folder, 'voice_note.m4a');
+    final voice2 = p.join(folder, 'voice_note_1.m4a');
     final facesDir = Directory(p.join(source.root.path, 'faces'));
     await facesDir.create();
     final face = p.join(facesDir.path, '$personId.jpg');
@@ -268,6 +270,7 @@ void main() {
     await File(video).writeAsBytes(List<int>.generate(128, (i) => 255 - i));
     await File(thumb).writeAsBytes(List<int>.generate(32, (i) => i * 3));
     await File(voice).writeAsBytes(utf8.encode('voice-bytes-lifetime'));
+    await File(voice2).writeAsBytes(utf8.encode('voice-bytes-lifetime-2'));
     await File(face).writeAsBytes(utf8.encode('face-bytes-lifetime'));
 
     final sourceHashes = {
@@ -275,6 +278,7 @@ void main() {
       'video': await _sha256(video),
       'thumb': await _sha256(thumb),
       'voice': await _sha256(voice),
+      'voice2': await _sha256(voice2),
       'face': await _sha256(face),
     };
 
@@ -295,6 +299,10 @@ void main() {
             createdAt: date,
             voiceNotePath: voice,
             voiceNoteDurationMs: 1200,
+            voiceNotes: [
+              MilestoneVoiceNote(path: voice, durationMs: 1200),
+              MilestoneVoiceNote(path: voice2, durationMs: 800),
+            ],
             mediaItems: [
               MediaItem(
                 localPath: photo,
@@ -329,6 +337,7 @@ void main() {
         'media/$milestoneId/clip.mp4',
         'media/$milestoneId/clip.jpg',
         'media/$milestoneId/voice_note.m4a',
+        'media/$milestoneId/voice_note_1.m4a',
         'faces/$personId.jpg',
       ]),
     );
@@ -359,6 +368,8 @@ void main() {
     expect(await File(milestone.mediaItems[1].localPath).exists(), isTrue);
     expect(await File(milestone.mediaItems[1].thumbnailPath).exists(), isTrue);
     expect(await File(milestone.voiceNotePath!).exists(), isTrue);
+    expect(milestone.voiceNotes, hasLength(2));
+    expect(await File(milestone.voiceNotes[1].path).exists(), isTrue);
 
     final person = await dest.isar.personCollections
         .filter()
@@ -374,6 +385,7 @@ void main() {
       sourceHashes['thumb'],
     );
     expect(await _sha256(milestone.voiceNotePath!), sourceHashes['voice']);
+    expect(await _sha256(milestone.voiceNotes[1].path), sourceHashes['voice2']);
     expect(await _sha256(person.faceImagePath!), sourceHashes['face']);
   });
 

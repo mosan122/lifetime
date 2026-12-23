@@ -127,7 +127,7 @@ class TimelineMilestoneCard extends StatelessWidget {
 
   Future<void> _openDetail(BuildContext context, String? accessToken) async {
     final cubit = context.read<MilestoneTimelineCubit>();
-    final result = await Navigator.push<String>(
+    final result = await Navigator.push<Object?>(
       context,
       MaterialPageRoute(
         builder: (_) => MilestoneDetailPage(

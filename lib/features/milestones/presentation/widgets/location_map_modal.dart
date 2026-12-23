@@ -109,9 +109,7 @@ class _ReadOnlyLocationMapState extends State<_ReadOnlyLocationMap> {
               urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
               userAgentPackageName: 'com.mosansoft.lifetime',
               tileProvider: NetworkTileProvider(
-                headers: const {
-                  'User-Agent': kLifeTimeOsmUserAgent,
-                },
+                headers: lifetimeOsmTileHeaders(),
                 cachingProvider: BuiltInMapCachingProvider.getOrCreateInstance(
                   maxCacheSize: 256 * 1024 * 1024,
                 ),

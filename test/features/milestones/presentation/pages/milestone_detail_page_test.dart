@@ -1,6 +1,11 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lifetime/data/models/milestone_model.dart';
+import 'package:lifetime/domain/entities/milestone.dart';
+import 'package:lifetime/domain/entities/milestone_contour.dart';
+import 'package:lifetime/domain/entities/milestone_voice_note.dart';
 import 'package:lifetime/features/milestones/presentation/pages/milestone_detail_page.dart';
+import 'package:lifetime/features/milestones/presentation/widgets/milestone_contour_view.dart';
 
 void main() {
   final tDate = DateTime(2026, 4, 26);
@@ -216,5 +221,119 @@ void main() {
         equals(MilestoneDetailPage.heroTag(milestone.id)),
       );
     });
+  });
+
+  testWidgets('la hoja muestra fecha, título, relato y voz en ese orden',
+      (tester) async {
+    final milestone = Milestone(
+      id: 'diary-1',
+      userId: 'u1',
+      title: 'Cena en casa',
+      description: 'Fue una noche larga.',
+      eventDate: DateTime(2026, 4, 26),
+      createdAt: DateTime(2026, 4, 26),
+      locationName: 'Cabrales',
+      voiceNotes: const [
+        MilestoneVoiceNote(path: '/tmp/diary.m4a', durationMs: 2000),
+      ],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: MilestoneDiaryBody(milestone: milestone),
+        ),
+      ),
+    );
+
+    final dateY = tester.getTopLeft(find.textContaining('26')).dy;
+    final titleY = tester.getTopLeft(find.text('Cena en casa')).dy;
+    final storyY = tester.getTopLeft(find.text('Fue una noche larga.')).dy;
+    final voiceY = tester.getTopLeft(find.byTooltip('Escuchar')).dy;
+    expect(dateY, lessThan(titleY));
+    expect(titleY, lessThan(storyY));
+    expect(storyY, lessThan(voiceY));
+    expect(find.text('Cabrales'), findsOneWidget);
+    expect(find.byTooltip('Borrar'), findsNothing);
+  });
+
+  testWidgets('sin coordenadas muestra la dirección y no el contorno',
+      (tester) async {
+    final milestone = Milestone(
+      id: 'diary-2',
+      userId: 'u1',
+      title: 'Sin punto',
+      eventDate: DateTime(2026, 4, 26),
+      createdAt: DateTime(2026, 4, 26),
+      locationName: 'Casa de Ana',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: MilestoneDiaryBody(milestone: milestone),
+        ),
+      ),
+    );
+    expect(find.text('Casa de Ana'), findsOneWidget);
+    expect(find.byType(MilestoneContourView), findsNothing);
+  });
+
+  test('un hito sin coordenadas no pide contorno', () {
+    final milestone = Milestone(
+      id: 'diary-3',
+      userId: 'u1',
+      title: 'Texto',
+      eventDate: DateTime(2026, 4, 26),
+      createdAt: DateTime(2026, 4, 26),
+      locationName: 'Solo texto',
+    );
+    expect(milestoneNeedsContourFetch(milestone), isFalse);
+  });
+
+  test('un fallo de contorno no impide mostrar la hoja', () {
+    expect(contourAfterFetchFailure(null), isNull);
+  });
+
+  test('un contorno ya consultado y vacío no se vuelve a pedir', () {
+    final milestone = Milestone(
+      id: 'diary-4',
+      userId: 'u1',
+      title: 'Sin silueta',
+      eventDate: DateTime(2026, 4, 26),
+      createdAt: DateTime(2026, 4, 26),
+      locationName: 'Cabrales',
+      latitude: 43.3,
+      longitude: -4.8,
+      contour: const MilestoneContour(name: '', ring: []),
+    );
+    expect(milestoneNeedsContourFetch(milestone), isFalse);
+  });
+
+  testWidgets('el contorno del diario cita a OpenStreetMap', (tester) async {
+    final milestone = Milestone(
+      id: 'diary-5',
+      userId: 'u1',
+      title: 'Con zona',
+      eventDate: DateTime(2026, 4, 26),
+      createdAt: DateTime(2026, 4, 26),
+      locationName: 'Cabrales',
+      latitude: 43.3,
+      longitude: -4.8,
+      contour: const MilestoneContour(
+        name: 'Cabrales',
+        ring: [
+          ContourPoint(latitude: 43.3, longitude: -4.8),
+          ContourPoint(latitude: 43.31, longitude: -4.81),
+          ContourPoint(latitude: 43.32, longitude: -4.79),
+        ],
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: MilestoneDiaryBody(milestone: milestone),
+        ),
+      ),
+    );
+    expect(find.text('© OpenStreetMap'), findsOneWidget);
   });
 }

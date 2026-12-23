@@ -17,6 +17,7 @@ import '../../../auth/presentation/bloc/auth_cubit.dart';
 import '../widgets/drive_thumbnail.dart';
 import '../widgets/local_media_thumb.dart';
 import '../widgets/milestone_count_badge.dart';
+import '../bloc/map_cubit.dart';
 import '../widgets/milestone_preview_content.dart';
 import '../widgets/osm_attribution.dart';
 import 'milestone_detail_page.dart';
@@ -91,9 +92,7 @@ class _MilestonesMapPageState extends State<MilestonesMapPage> {
                       userAgentPackageName: 'com.mosansoft.lifetime',
                       // Cache de tiles (flutter_map 8: caching integrado en nativo).
                       tileProvider: NetworkTileProvider(
-                        headers: const {
-                          'User-Agent': kLifeTimeOsmUserAgent,
-                        },
+                        headers: lifetimeOsmTileHeaders(),
                         cachingProvider:
                             BuiltInMapCachingProvider.getOrCreateInstance(
                           maxCacheSize: 256 * 1024 * 1024, // 256MB aprox
@@ -175,7 +174,7 @@ class _MilestonesMapPageState extends State<MilestonesMapPage> {
     Milestone milestone, {
     required String? accessToken,
   }) async {
-    final result = await Navigator.push<String>(
+    final result = await Navigator.push<Object?>(
       context,
       MaterialPageRoute(
         builder: (_) => MilestoneDetailPage(
@@ -185,7 +184,10 @@ class _MilestonesMapPageState extends State<MilestonesMapPage> {
       ),
     );
     if (result != null && context.mounted) {
-      Navigator.pop(context, result);
+      setState(() => _selected = null);
+      try {
+        context.read<MapCubit>().refreshMap();
+      } catch (_) {}
     }
   }
 

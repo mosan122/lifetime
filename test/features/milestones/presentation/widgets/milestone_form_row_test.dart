@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lifetime/core/services/osm_identity.dart';
 import 'package:lifetime/core/theme/app_theme.dart';
+import 'package:lifetime/features/milestones/presentation/pages/add_milestone_page.dart';
+import 'package:lifetime/features/milestones/presentation/pages/timeline_page.dart';
 import 'package:lifetime/features/milestones/presentation/widgets/milestone_form_row.dart';
 
 void main() {
@@ -10,6 +13,27 @@ void main() {
       formatMilestoneFormDate(DateTime(2012, 1, 1), precision: 'year'),
       'Hacia 2012',
     );
+  });
+
+  test('guardar exige título; el resto no basta', () {
+    expect(milestoneFormHasContent(title: ''), isFalse);
+    expect(milestoneFormHasContent(title: '   '), isFalse);
+    expect(milestoneFormHasContent(title: 'Cuatro días'), isTrue);
+  });
+
+  test('el año sticky no se pinta encima del marcador visible', () {
+    expect(timelineShowsStickyYear(null), isFalse);
+    expect(timelineShowsStickyYear(0), isFalse);
+    expect(timelineShowsStickyYear(44), isFalse);
+    expect(timelineShowsStickyYear(-1), isTrue);
+  });
+
+  test('las cabeceras de teselas OSM son mutables', () {
+    final headers = lifetimeOsmTileHeaders();
+    headers.putIfAbsent('User-Agent', () => 'no');
+    expect(headers['User-Agent'], kLifeTimeOsmUserAgent);
+    headers['X-Test'] = '1';
+    expect(headers['X-Test'], '1');
   });
 
   test('copy de lugar usa el texto tal cual', () {

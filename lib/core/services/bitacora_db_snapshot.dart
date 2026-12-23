@@ -9,6 +9,7 @@ import '../../features/milestones/data/models/local/person_collection.dart';
 import '../../features/milestones/data/models/local/person_group_link_collection.dart';
 import '../../features/milestones/data/models/local/relationship_collection.dart';
 import '../../features/milestones/data/models/local/saved_location_collection.dart';
+import '../../features/milestones/data/models/local/voice_note_embed.dart';
 
 /// Copia en memoria de las colecciones que toca la importación.
 class BitacoraDbSnapshot {
@@ -116,7 +117,16 @@ class BitacoraDbSnapshot {
       ..mediaItems = s.mediaItems.map(_cloneMediaItem).toList()
       ..galleryCoverIndex = s.galleryCoverIndex
       ..voiceNotePath = s.voiceNotePath
-      ..voiceNoteDurationMs = s.voiceNoteDurationMs;
+      ..voiceNoteDurationMs = s.voiceNoteDurationMs
+      ..voiceNotes = [
+        for (final note in s.voiceNotes)
+          VoiceNoteEmbed()
+            ..path = note.path
+            ..durationMs = note.durationMs,
+      ]
+      ..contourLatitudes = List<double>.from(s.contourLatitudes)
+      ..contourLongitudes = List<double>.from(s.contourLongitudes)
+      ..contourName = s.contourName;
   }
 
   static MediaAssetEmbed _cloneMediaAsset(MediaAssetEmbed s) {

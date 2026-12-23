@@ -65,7 +65,7 @@ class _ManageLocationsPageState extends State<ManageLocationsPage> {
     return Scaffold(
       backgroundColor: AppTheme.cream,
       appBar: AppBar(
-        title: const Text('Lugares'),
+        title: const Text('Mis sitios'),
         actions: [
           FutureBuilder<List<SavedLocationCollection>>(
             future: _locationsFuture,
@@ -95,7 +95,7 @@ class _ManageLocationsPageState extends State<ManageLocationsPage> {
               padding: const EdgeInsets.all(24),
               child: Center(
                 child: Text(
-                  'Aún no has guardado lugares.\n\nCuando elijas un lugar en un hito, usa “Guardar en mis lugares”.',
+                  'Aún no has guardado sitios.\n\nCuando elijas un lugar en un hito, usa “Guardar en Mis sitios”.',
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: AppTheme.navy.withValues(alpha: 0.7),
                   ),
@@ -257,7 +257,7 @@ class _SavedLocationDetailPageState extends State<SavedLocationDetailPage> {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: AppTheme.cream,
-        title: const Text('Borrar lugar'),
+        title: const Text('Borrar sitio'),
         content: Text('¿Borrar "${item.name}"?'),
         actions: [
           TextButton(
@@ -342,9 +342,7 @@ class _SavedLocationDetailPageState extends State<SavedLocationDetailPage> {
                                       userAgentPackageName:
                                           'com.mosansoft.lifetime',
                                       tileProvider: NetworkTileProvider(
-                                        headers: const {
-                                          'User-Agent': kLifeTimeOsmUserAgent,
-                                        },
+                                        headers: lifetimeOsmTileHeaders(),
                                         cachingProvider:
                                             BuiltInMapCachingProvider
                                                 .getOrCreateInstance(
@@ -511,7 +509,7 @@ class _SavedLocationsMapPageState extends State<SavedLocationsMapPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppTheme.cream,
-      appBar: AppBar(title: const Text('Mapa de lugares')),
+      appBar: AppBar(title: const Text('Mapa de sitios')),
       body: FlutterMap(
         mapController: _mapController,
         options: MapOptions(
@@ -523,9 +521,7 @@ class _SavedLocationsMapPageState extends State<SavedLocationsMapPage> {
             urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
             userAgentPackageName: 'com.mosansoft.lifetime',
             tileProvider: NetworkTileProvider(
-              headers: const {
-                'User-Agent': kLifeTimeOsmUserAgent,
-              },
+              headers: lifetimeOsmTileHeaders(),
               cachingProvider: BuiltInMapCachingProvider.getOrCreateInstance(
                 maxCacheSize: 256 * 1024 * 1024,
               ),
@@ -634,7 +630,7 @@ class _LocationEditorSheetState extends State<_LocationEditorSheet> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Editar lugar', style: theme.textTheme.titleLarge),
+              Text('Editar sitio', style: theme.textTheme.titleLarge),
               const SizedBox(height: 12),
               TextField(
                 controller: _name,

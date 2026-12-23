@@ -9,6 +9,8 @@ import 'package:image/image.dart' as img;
 import '../../../../core/services/premium_service.dart';
 import '../../../../domain/entities/media_item.dart';
 import '../../../../domain/entities/milestone.dart';
+import '../../../../domain/entities/milestone_contour.dart';
+import '../../../../domain/entities/milestone_voice_note.dart';
 import '../../domain/usecases/create_milestone_usecase.dart';
 
 part 'create_milestone_state.dart';
@@ -40,6 +42,8 @@ class CreateMilestoneCubit extends Cubit<CreateMilestoneState> {
     bool isPublic = false,
     String? voiceNotePath,
     int? voiceNoteDurationMs,
+    List<MilestoneVoiceNote> voiceNotes = const [],
+    MilestoneContour? contour,
     String datePrecision = 'day',
   }) async {
     String? imageBase64;
@@ -74,6 +78,8 @@ class CreateMilestoneCubit extends Cubit<CreateMilestoneState> {
       localMediaTypes: mediaTypes,
       voiceNotePath: voiceNotePath,
       voiceNoteDurationMs: voiceNoteDurationMs,
+      voiceNotes: voiceNotes,
+      contour: contour,
       datePrecision: datePrecision,
     ));
     result.fold(

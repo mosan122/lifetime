@@ -233,11 +233,24 @@ class ImportBitacoraZipUseCase
           }
         }
       }
-      final voice = (map['voice_note_path'] as String?)?.trim() ?? '';
-      if (voice.isNotEmpty &&
-          BitacoraZipPaths.isArchiveRelative(voice) &&
-          !present.contains(voice.replaceAll('\\', '/'))) {
-        missing.add(MissingBackupFile(label: 'voz $id', path: voice));
+      final voices = <String>[];
+      final rawNotes = map['voice_notes'];
+      if (rawNotes is List) {
+        for (final noteRaw in rawNotes) {
+          if (noteRaw is! Map) continue;
+          final path = (noteRaw['path'] as String?)?.trim() ?? '';
+          if (path.isNotEmpty) voices.add(path);
+        }
+      }
+      if (voices.isEmpty) {
+        final voice = (map['voice_note_path'] as String?)?.trim() ?? '';
+        if (voice.isNotEmpty) voices.add(voice);
+      }
+      for (final voice in voices) {
+        if (BitacoraZipPaths.isArchiveRelative(voice) &&
+            !present.contains(voice.replaceAll('\\', '/'))) {
+          missing.add(MissingBackupFile(label: 'voz $id', path: voice));
+        }
       }
     }
     for (final map in preview.peopleMaps) {

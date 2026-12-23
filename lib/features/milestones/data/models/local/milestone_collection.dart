@@ -1,8 +1,11 @@
 // lib/features/milestones/data/models/local/milestone_collection.dart
 import 'package:isar/isar.dart';
 import '../../../../../domain/entities/milestone.dart';
+import '../../../../../domain/entities/milestone_contour.dart';
+import '../../../../../domain/entities/milestone_voice_note.dart';
 import 'media_asset_embed.dart';
 import 'media_item_embed.dart';
+import 'voice_note_embed.dart';
 
 part 'milestone_collection.g.dart';
 
@@ -75,6 +78,14 @@ class MilestoneCollection {
   String? voiceNotePath;
   int? voiceNoteDurationMs;
 
+  /// Notas de voz. Vacío en bases anteriores: se lee [voiceNotePath].
+  List<VoiceNoteEmbed> voiceNotes = [];
+
+  /// Contorno simplificado. Listas paralelas; vacías si no hay silueta.
+  List<double> contourLatitudes = [];
+  List<double> contourLongitudes = [];
+  String? contourName;
+
   static MilestoneCollection fromMilestone(
       Milestone milestone, SyncStatus status) {
     return MilestoneCollection()
@@ -116,7 +127,17 @@ class MilestoneCollection {
       ..mediaItems = milestone.mediaItems.map(MediaItemEmbed.fromDomain).toList()
       ..galleryCoverIndex = milestone.galleryCoverIndex
       ..voiceNotePath = milestone.voiceNotePath
-      ..voiceNoteDurationMs = milestone.voiceNoteDurationMs;
+      ..voiceNoteDurationMs = milestone.voiceNoteDurationMs
+      ..voiceNotes = resolveMilestoneVoiceNotes(
+        voiceNotes: milestone.voiceNotes,
+        voiceNotePath: milestone.voiceNotePath,
+        voiceNoteDurationMs: milestone.voiceNoteDurationMs,
+      ).map(VoiceNoteEmbed.fromDomain).toList()
+      ..contourLatitudes =
+          milestone.contour?.ring.map((p) => p.latitude).toList() ?? []
+      ..contourLongitudes =
+          milestone.contour?.ring.map((p) => p.longitude).toList() ?? []
+      ..contourName = milestone.contour?.name;
   }
 
   Milestone toDomain() {
@@ -147,6 +168,12 @@ class MilestoneCollection {
       galleryCoverIndex: galleryCoverIndex,
       voiceNotePath: voiceNotePath,
       voiceNoteDurationMs: voiceNoteDurationMs,
+      voiceNotes: resolveMilestoneVoiceNotes(
+        voiceNotes: voiceNotes.map((e) => e.toDomain()).toList(),
+        voiceNotePath: voiceNotePath,
+        voiceNoteDurationMs: voiceNoteDurationMs,
+      ),
+      contour: _contourFromLists(),
       eventDate: eventDate,
       datePrecision: (datePrecision ?? '').trim().toLowerCase() == 'year'
           ? 'year'
@@ -171,5 +198,30 @@ class MilestoneCollection {
     datePrecision = existing.datePrecision;
     voiceNotePath = existing.voiceNotePath;
     voiceNoteDurationMs = existing.voiceNoteDurationMs;
+    voiceNotes = List<VoiceNoteEmbed>.from(existing.voiceNotes);
+    contourLatitudes = List<double>.from(existing.contourLatitudes);
+    contourLongitudes = List<double>.from(existing.contourLongitudes);
+    contourName = existing.contourName;
+  }
+
+  MilestoneContour? _contourFromLists() {
+    final n = contourLatitudes.length < contourLongitudes.length
+        ? contourLatitudes.length
+        : contourLongitudes.length;
+    if (n < 3) {
+      final name = contourName?.trim();
+      if (name == null) return null;
+      return MilestoneContour(name: name.isEmpty ? null : name, ring: const []);
+    }
+    return MilestoneContour(
+      name: contourName,
+      ring: [
+        for (var i = 0; i < n; i++)
+          ContourPoint(
+            latitude: contourLatitudes[i],
+            longitude: contourLongitudes[i],
+          ),
+      ],
+    );
   }
 }

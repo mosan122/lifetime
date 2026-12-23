@@ -17,6 +17,8 @@ class MilestoneModel extends Milestone {
     super.galleryCoverIndex = 0,
     super.voiceNotePath,
     super.voiceNoteDurationMs,
+    super.voiceNotes,
+    super.contour,
     required super.eventDate,
     super.datePrecision,
     super.savedLocationId,

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import '../../domain/entities/milestone.dart';
+import '../../domain/entities/milestone_voice_note.dart';
 import '../utils/missing_backup_files.dart';
 import 'local_media_store.dart';
 import 'zip_path_safety.dart';
@@ -65,6 +66,7 @@ class BitacoraZipPaths {
         if (raw is! Map) continue;
         final map = raw.cast<String, dynamic>();
         map.remove('voice_note_base64');
+        _stripVoiceNoteBinaries(map);
         final id = (map['id'] as String?)?.trim() ?? '';
         if (id.isEmpty) continue;
         final milestone = byId[id];
@@ -120,29 +122,38 @@ class BitacoraZipPaths {
           }
         }
 
-        final voice = (milestone?.voiceNotePath ??
-                map['voice_note_path'] as String? ??
-                '')
-            .trim();
-        if (voice.isNotEmpty) {
-          final packed = await _packExisting(
-            sourcePath: voice,
-            milestoneId: id,
-            usedNames: usedNames,
-            usedZipPaths: usedZipPaths,
-            label: 'voz $id',
-            missing: missing,
-            files: files,
-            preferredName: 'voice_note${p.extension(voice)}',
-          );
-          map['voice_note_path'] = packed?.zipPath ??
-              _plannedMediaZipPath(
-                sourcePath: voice,
-                milestoneId: id,
-                usedNames: usedNames,
-                preferredName: 'voice_note${p.extension(voice)}',
-              );
-          if (packed != null) payload += packed.bytes;
+        final voices = _voicesForPack(milestone, map);
+        if (voices.isNotEmpty) {
+          final packedNotes = <Map<String, dynamic>>[];
+          for (var i = 0; i < voices.length; i++) {
+            final voice = voices[i].path;
+            final preferred = _voiceZipName(i, voice);
+            final packed = await _packExisting(
+              sourcePath: voice,
+              milestoneId: id,
+              usedNames: usedNames,
+              usedZipPaths: usedZipPaths,
+              label: 'voz $id',
+              missing: missing,
+              files: files,
+              preferredName: preferred,
+            );
+            final zipPath = packed?.zipPath ??
+                _plannedMediaZipPath(
+                  sourcePath: voice,
+                  milestoneId: id,
+                  usedNames: usedNames,
+                  preferredName: preferred,
+                );
+            packedNotes.add({
+              'path': zipPath,
+              if (voices[i].durationMs != null)
+                'duration_ms': voices[i].durationMs,
+            });
+            if (i == 0) map['voice_note_path'] = zipPath;
+            if (packed != null) payload += packed.bytes;
+          }
+          map['voice_notes'] = packedNotes;
         }
       }
     }
@@ -224,12 +235,19 @@ class BitacoraZipPaths {
             }
           }
         }
-        final voice = (map['voice_note_path'] as String?)?.trim() ?? '';
+        final voices = _voicePathsFromMap(map);
         final voiceEmbedded = map['voice_note_base64'];
         final hasVoiceBytes =
             voiceEmbedded is String && voiceEmbedded.trim().isNotEmpty;
-        if (voice.isNotEmpty && !hasVoiceBytes && !await File(voice).exists()) {
-          missing.add(MissingBackupFile(label: 'voz $id', path: voice));
+        for (var i = 0; i < voices.length; i++) {
+          final voice = voices[i];
+          final embeddedHere =
+              (i == 0 && hasVoiceBytes) || _noteHasEmbeddedBytes(map, voice);
+          if (voice.isNotEmpty &&
+              !embeddedHere &&
+              !await File(voice).exists()) {
+            missing.add(MissingBackupFile(label: 'voz $id', path: voice));
+          }
         }
       }
     }
@@ -320,10 +338,28 @@ class BitacoraZipPaths {
           }
         }
 
-        final voice = (map['voice_note_path'] as String?)?.trim() ?? '';
-        if (voice.isNotEmpty) {
-          final restored = await restoreRelative(voice, 'voz $id');
-          if (restored != null) map['voice_note_path'] = restored;
+        final rawNotes = map['voice_notes'];
+        if (rawNotes is List && rawNotes.isNotEmpty) {
+          final restoredNotes = <Map<String, dynamic>>[];
+          for (final noteRaw in rawNotes) {
+            if (noteRaw is! Map) continue;
+            final note = noteRaw.cast<String, dynamic>();
+            final path = (note['path'] as String?)?.trim() ?? '';
+            if (path.isEmpty) continue;
+            final restored = await restoreRelative(path, 'voz $id');
+            note['path'] = restored ?? path;
+            restoredNotes.add(note);
+          }
+          map['voice_notes'] = restoredNotes;
+          if (restoredNotes.isNotEmpty) {
+            map['voice_note_path'] = restoredNotes.first['path'];
+          }
+        } else {
+          final voice = (map['voice_note_path'] as String?)?.trim() ?? '';
+          if (voice.isNotEmpty) {
+            final restored = await restoreRelative(voice, 'voz $id');
+            if (restored != null) map['voice_note_path'] = restored;
+          }
         }
       }
     }
@@ -359,6 +395,92 @@ class BitacoraZipPaths {
       json: const JsonEncoder.withIndent('  ').convert(decoded),
       missing: missing,
     );
+  }
+
+  /// La primera voz conserva `voice_note<ext>` para copias antiguas.
+  /// Las siguientes usan `voice_note_<n><ext>`.
+  static String _voiceZipName(int index, String sourcePath) {
+    final ext = p.extension(sourcePath);
+    if (index == 0) return 'voice_note$ext';
+    return 'voice_note_$index$ext';
+  }
+
+  static List<MilestoneVoiceNote> _voicesForPack(
+    Milestone? milestone,
+    Map<String, dynamic> map,
+  ) {
+    if (milestone != null) {
+      final notes = resolveMilestoneVoiceNotes(
+        voiceNotes: milestone.voiceNotes,
+        voiceNotePath: milestone.voiceNotePath,
+        voiceNoteDurationMs: milestone.voiceNoteDurationMs,
+      );
+      if (notes.isNotEmpty) return notes;
+    }
+    final fromMap = <MilestoneVoiceNote>[];
+    final raw = map['voice_notes'];
+    if (raw is List) {
+      for (final item in raw) {
+        if (item is! Map) continue;
+        final path = (item['path'] as String?)?.trim() ?? '';
+        if (path.isEmpty) continue;
+        fromMap.add(
+          MilestoneVoiceNote(
+            path: path,
+            durationMs: (item['duration_ms'] as num?)?.toInt(),
+          ),
+        );
+      }
+    }
+    if (fromMap.isNotEmpty) return fromMap;
+    final legacy = (map['voice_note_path'] as String?)?.trim() ?? '';
+    if (legacy.isEmpty) return const [];
+    return [
+      MilestoneVoiceNote(
+        path: legacy,
+        durationMs: (map['voice_note_duration_ms'] as num?)?.toInt(),
+      ),
+    ];
+  }
+
+  static List<String> _voicePathsFromMap(Map<String, dynamic> map) {
+    final out = <String>[];
+    final raw = map['voice_notes'];
+    if (raw is List) {
+      for (final item in raw) {
+        if (item is! Map) continue;
+        final path = (item['path'] as String?)?.trim() ?? '';
+        if (path.isNotEmpty) out.add(path);
+      }
+    }
+    if (out.isNotEmpty) return out;
+    final legacy = (map['voice_note_path'] as String?)?.trim() ?? '';
+    if (legacy.isNotEmpty) out.add(legacy);
+    return out;
+  }
+
+  static bool _noteHasEmbeddedBytes(Map<String, dynamic> map, String path) {
+    final raw = map['voice_notes'];
+    if (raw is! List) return false;
+    for (final item in raw) {
+      if (item is! Map) continue;
+      final notePath = (item['path'] as String?)?.trim() ?? '';
+      final embedded = item['base64'];
+      if (notePath == path &&
+          embedded is String &&
+          embedded.trim().isNotEmpty) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  static void _stripVoiceNoteBinaries(Map<String, dynamic> map) {
+    final raw = map['voice_notes'];
+    if (raw is! List) return;
+    for (final item in raw) {
+      if (item is Map) item.remove('base64');
+    }
   }
 
   String _plannedMediaZipPath({

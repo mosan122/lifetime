@@ -11,6 +11,8 @@ const kDataLeavingDeviceBody =
     'La búsqueda de lugares envía a OpenStreetMap el texto cuando pulsas «Buscar», '
     'y al confirmar un punto en el mapa envía esas coordenadas. '
     'Si abres un lugar guardado que no tiene dirección, también se envían sus coordenadas. '
+    'Al guardar un hito con lugar, y al abrir un hito antiguo con coordenadas y sin contorno, '
+    'esas coordenadas se envían a OpenStreetMap para dibujar la zona. '
     'La ubicación del teléfono se usa si pulsas «Usar ubicación actual», '
     'si centras el mapa de hitos en tu posición, o si pulsas el botón de posición '
     'en el selector del mapa. En «Usar ubicación actual», las coordenadas pueden '

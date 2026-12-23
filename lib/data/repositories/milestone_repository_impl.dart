@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:dartz/dartz.dart';
+import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
@@ -15,11 +16,14 @@ import '../../core/services/text_metadata_extractor.dart';
 import '../../core/services/premium_service.dart';
 import '../../domain/entities/media_item.dart';
 import '../../domain/entities/milestone.dart';
+import '../../domain/entities/milestone_contour.dart';
+import '../../domain/entities/milestone_voice_note.dart';
 import '../../domain/repositories/milestone_repository.dart';
 import '../datasources/isar_milestone_datasource.dart';
 import '../datasources/milestone_remote_datasource.dart';
 import '../../features/milestones/data/models/local/milestone_collection.dart';
 import '../../features/milestones/data/models/local/media_item_embed.dart';
+import '../../features/milestones/data/models/local/voice_note_embed.dart';
 import '../../features/milestones/data/datasources/isar_category_datasource.dart';
 import '../../features/milestones/data/datasources/isar_person_datasource.dart';
 import '../../features/milestones/data/datasources/isar_relationship_datasource.dart';
@@ -200,6 +204,8 @@ class MilestoneRepositoryImpl implements MilestoneRepository {
     List<MediaType> localMediaTypes = const [],
     String? voiceNotePath,
     int? voiceNoteDurationMs,
+    List<MilestoneVoiceNote> voiceNotes = const [],
+    MilestoneContour? contour,
     String datePrecision = 'day',
   }) async {
     final userId = _getUserId();
@@ -242,6 +248,8 @@ class MilestoneRepositoryImpl implements MilestoneRepository {
         localMediaTypes: localMediaTypes,
         voiceNotePath: voiceNotePath,
         voiceNoteDurationMs: voiceNoteDurationMs,
+        voiceNotes: voiceNotes,
+        contour: contour,
         datePrecision: precision,
       );
     }
@@ -273,6 +281,8 @@ class MilestoneRepositoryImpl implements MilestoneRepository {
       localMediaTypes: localMediaTypes,
       voiceNotePath: voiceNotePath,
       voiceNoteDurationMs: voiceNoteDurationMs,
+      voiceNotes: voiceNotes,
+      contour: contour,
       datePrecision: precision,
     );
 
@@ -389,6 +399,11 @@ class MilestoneRepositoryImpl implements MilestoneRepository {
     String? voiceNotePath,
     int? voiceNoteDurationMs,
     bool clearVoiceNote = false,
+    List<MilestoneVoiceNote>? voiceNotes,
+    MilestoneContour? contour,
+    bool clearContour = false,
+    bool clearLocation = false,
+    bool clearCoordinates = false,
     String? datePrecision,
   }) async {
     try {
@@ -445,18 +460,35 @@ class MilestoneRepositoryImpl implements MilestoneRepository {
             yearOnly ? DateTime(eventDate.year, 1, 1) : eventDate;
       }
       existing.savedLocationId = savedLocationId;
+      if (clearLocation) {
+        existing.locationName = null;
+        existing.latitude = null;
+        existing.longitude = null;
+        existing.location = null;
+        existing.savedLocationId = null;
+      } else {
       if (locationName != null) existing.locationName = locationName;
-      if (latitude != null) existing.latitude = latitude;
-      if (longitude != null) existing.longitude = longitude;
+      if (clearCoordinates) {
+        existing.latitude = null;
+        existing.longitude = null;
+      } else {
+        if (latitude != null) existing.latitude = latitude;
+        if (longitude != null) existing.longitude = longitude;
+      }
       if (locationName != null ||
           locationCity != null ||
           locationCountry != null ||
           latitude != null ||
-          longitude != null) {
+          longitude != null ||
+          clearCoordinates) {
         final prev = existing.location;
         final name = locationName ?? prev?.name ?? existing.locationName;
-        final lat = latitude ?? prev?.latitude ?? existing.latitude;
-        final lon = longitude ?? prev?.longitude ?? existing.longitude;
+        final lat = clearCoordinates
+            ? null
+            : (latitude ?? prev?.latitude ?? existing.latitude);
+        final lon = clearCoordinates
+            ? null
+            : (longitude ?? prev?.longitude ?? existing.longitude);
         existing.location = (name == null || name.trim().isEmpty) &&
                 lat == null &&
                 lon == null
@@ -468,6 +500,10 @@ class MilestoneRepositoryImpl implements MilestoneRepository {
               ..latitude = lat
               ..longitude = lon);
       }
+      }
+      if (clearLocation || clearCoordinates) {
+        clearContour = true;
+      }
       if (categoryId != null) existing.categoryId = categoryId;
       await _applyVoiceNoteUpdate(
         existing: existing,
@@ -475,10 +511,37 @@ class MilestoneRepositoryImpl implements MilestoneRepository {
         voiceNotePath: voiceNotePath,
         voiceNoteDurationMs: voiceNoteDurationMs,
         clearVoiceNote: clearVoiceNote,
+        voiceNotes: voiceNotes,
+      );
+      _applyContourUpdate(
+        existing: existing,
+        contour: contour,
+        clearContour: clearContour,
       );
       await _local.upsert(existing);
       scheduleCloudDataSync();
 
+      return Right(existing.toDomain());
+    } catch (e) {
+      return Left(NetworkFailure(e.toString()));
+    }
+  }
+
+  @override
+  Future<Either<Failure, Milestone>> updateMilestoneContour({
+    required String id,
+    required MilestoneContour contour,
+  }) async {
+    try {
+      final existing = await _local.fetchById(id);
+      if (existing == null) {
+        return Left(DatabaseFailure('Milestone $id not found'));
+      }
+      _writeContour(existing, contour);
+      existing.syncStatus = SyncStatus.pending;
+      existing.isSynced = false;
+      await _local.upsert(existing);
+      scheduleCloudDataSync();
       return Right(existing.toDomain());
     } catch (e) {
       return Left(NetworkFailure(e.toString()));
@@ -755,6 +818,8 @@ class MilestoneRepositoryImpl implements MilestoneRepository {
     required List<MediaType> localMediaTypes,
     String? voiceNotePath,
     int? voiceNoteDurationMs,
+    List<MilestoneVoiceNote> voiceNotes = const [],
+    MilestoneContour? contour,
     String datePrecision = 'day',
   }) async {
     try {
@@ -810,12 +875,16 @@ class MilestoneRepositoryImpl implements MilestoneRepository {
         );
         collection.mediaItems = items.map(MediaItemEmbed.fromDomain).toList();
       }
-      await _persistVoiceNoteOnCollection(
+      await _persistVoiceNotesOnCollection(
         collection: collection,
         date: eventDate,
-        sourcePath: voiceNotePath,
-        durationMs: voiceNoteDurationMs,
+        notes: resolveMilestoneVoiceNotes(
+          voiceNotes: voiceNotes,
+          voiceNotePath: voiceNotePath,
+          voiceNoteDurationMs: voiceNoteDurationMs,
+        ),
       );
+      _writeContour(collection, contour);
       final saved = await _local.upsert(collection);
       scheduleCloudDataSync();
 
@@ -873,22 +942,26 @@ class MilestoneRepositoryImpl implements MilestoneRepository {
     return out;
   }
 
-  Future<void> _persistVoiceNoteOnCollection({
+  Future<void> _persistVoiceNotesOnCollection({
     required MilestoneCollection collection,
     required DateTime date,
-    required String? sourcePath,
-    required int? durationMs,
+    required List<MilestoneVoiceNote> notes,
   }) async {
-    final src = (sourcePath ?? '').trim();
-    if (src.isEmpty) return;
-    final dest = await _localMedia.moveFileToMilestoneFolder(
-      date: date,
-      milestoneId: collection.id,
-      sourcePath: src,
-    );
-    if (dest == null) return;
-    collection.voiceNotePath = dest;
-    collection.voiceNoteDurationMs = durationMs;
+    final stored = <VoiceNoteEmbed>[];
+    for (final note in notes) {
+      final dest = await _storeVoiceFile(
+        date: date,
+        milestoneId: collection.id,
+        sourcePath: note.path,
+      );
+      if (dest == null) continue;
+      stored.add(
+        VoiceNoteEmbed()
+          ..path = dest
+          ..durationMs = note.durationMs,
+      );
+    }
+    _writeVoiceNotes(collection, stored);
   }
 
   Future<void> _applyVoiceNoteUpdate({
@@ -897,40 +970,162 @@ class MilestoneRepositoryImpl implements MilestoneRepository {
     required String? voiceNotePath,
     required int? voiceNoteDurationMs,
     required bool clearVoiceNote,
+    required List<MilestoneVoiceNote>? voiceNotes,
   }) async {
-    if (clearVoiceNote) {
-      await _deleteVoiceFile(existing.voiceNotePath);
-      existing.voiceNotePath = null;
-      existing.voiceNoteDurationMs = null;
-      return;
-    }
-    final src = (voiceNotePath ?? '').trim();
-    if (src.isEmpty) return;
-    if (src == (existing.voiceNotePath ?? '').trim()) {
-      if (voiceNoteDurationMs != null) {
-        existing.voiceNoteDurationMs = voiceNoteDurationMs;
-      }
-      return;
-    }
-    final previous = existing.voiceNotePath;
-    await _persistVoiceNoteOnCollection(
-      collection: existing,
-      date: date,
-      sourcePath: src,
-      durationMs: voiceNoteDurationMs,
+    final previous = resolveMilestoneVoiceNotes(
+      voiceNotes: existing.voiceNotes.map((e) => e.toDomain()).toList(),
+      voiceNotePath: existing.voiceNotePath,
+      voiceNoteDurationMs: existing.voiceNoteDurationMs,
     );
-    if (previous != null &&
-        previous.trim().isNotEmpty &&
-        previous != existing.voiceNotePath) {
-      await _deleteVoiceFile(previous);
+
+    if (clearVoiceNote) {
+      for (final note in previous) {
+        await _deleteVoiceFile(note.path);
+      }
+      _writeVoiceNotes(existing, const []);
+      return;
+    }
+
+    final List<MilestoneVoiceNote> next;
+    if (voiceNotes != null) {
+      next = voiceNotes;
+    } else {
+      final src = (voiceNotePath ?? '').trim();
+      if (src.isEmpty) {
+        if (existing.voiceNotes.isEmpty && previous.isNotEmpty) {
+          existing.voiceNotes =
+              previous.map(VoiceNoteEmbed.fromDomain).toList();
+        }
+        return;
+      }
+      next = [
+        MilestoneVoiceNote(path: src, durationMs: voiceNoteDurationMs),
+      ];
+    }
+
+    final kept = <String>{};
+    final stored = <VoiceNoteEmbed>[];
+    for (final note in next) {
+      final src = note.path.trim();
+      if (src.isEmpty) continue;
+      final already = previous.any((old) => old.path.trim() == src);
+      final dest = already
+          ? src
+          : await _storeVoiceFile(
+              date: date,
+              milestoneId: existing.id,
+              sourcePath: src,
+            );
+      if (dest == null) {
+        throw StateError('No se pudo guardar la nota de voz');
+      }
+      if (!already && dest != src) {
+        try {
+          final original = File(src);
+          if (await original.exists()) await original.delete();
+        } catch (_) {}
+      }
+      kept.add(dest);
+      stored.add(
+        VoiceNoteEmbed()
+          ..path = dest
+          ..durationMs = note.durationMs,
+      );
+    }
+    for (final note in previous) {
+      if (!kept.contains(note.path.trim())) {
+        await _deleteVoiceFile(note.path);
+      }
+    }
+    _writeVoiceNotes(existing, stored);
+  }
+
+  Future<String?> _storeVoiceFile({
+    required DateTime date,
+    required String milestoneId,
+    required String sourcePath,
+  }) async {
+    final src = sourcePath.trim();
+    if (src.isEmpty) return null;
+    final source = File(src);
+    if (!await source.exists()) return null;
+    final folder = await _localMedia.ensureMilestoneFolder(
+      date: date,
+      milestoneId: milestoneId,
+    );
+    if (folder == null) return null;
+    if (p.equals(p.dirname(src), folder)) return src;
+
+    final ext = p.extension(src);
+    final staged = p.join(
+      Directory.systemTemp.path,
+      'voice_note_${_uuid.v4()}${ext.isEmpty ? '.m4a' : ext}',
+    );
+    try {
+      await source.copy(staged);
+      final dest = await _localMedia.moveFileToMilestoneFolder(
+        date: date,
+        milestoneId: milestoneId,
+        sourcePath: staged,
+      );
+      return dest;
+    } catch (_) {
+      return null;
+    } finally {
+      try {
+        final stagedFile = File(staged);
+        if (await stagedFile.exists()) await stagedFile.delete();
+      } catch (_) {}
     }
   }
 
+  void _writeVoiceNotes(
+    MilestoneCollection collection,
+    List<VoiceNoteEmbed> notes,
+  ) {
+    collection.voiceNotes = List<VoiceNoteEmbed>.from(notes);
+    if (notes.isEmpty) {
+      collection.voiceNotePath = null;
+      collection.voiceNoteDurationMs = null;
+      return;
+    }
+    collection.voiceNotePath = notes.first.path;
+    collection.voiceNoteDurationMs = notes.first.durationMs;
+  }
+
+  void _writeContour(MilestoneCollection collection, MilestoneContour? contour) {
+    if (contour == null) {
+      collection.contourLatitudes = [];
+      collection.contourLongitudes = [];
+      collection.contourName = null;
+      return;
+    }
+    collection.contourLatitudes = [
+      for (final point in contour.ring) point.latitude,
+    ];
+    collection.contourLongitudes = [
+      for (final point in contour.ring) point.longitude,
+    ];
+    collection.contourName = contour.name ?? '';
+  }
+
+  void _applyContourUpdate({
+    required MilestoneCollection existing,
+    required MilestoneContour? contour,
+    required bool clearContour,
+  }) {
+    if (clearContour) {
+      _writeContour(existing, null);
+      return;
+    }
+    if (contour != null) _writeContour(existing, contour);
+  }
+
   Future<void> _deleteVoiceFile(String? path) async {
-    final p = (path ?? '').trim();
-    if (p.isEmpty) return;
+    final filePath = (path ?? '').trim();
+    if (filePath.isEmpty) return;
     try {
-      final file = File(p);
+      final file = File(filePath);
       if (await file.exists()) await file.delete();
     } catch (_) {}
   }
@@ -939,18 +1134,68 @@ class MilestoneRepositoryImpl implements MilestoneRepository {
     Milestone milestone,
     Map<String, dynamic> raw,
   ) async {
-    final embedded = raw['voice_note_base64'];
-    if (embedded is! String || embedded.trim().isEmpty) return milestone;
+    final notes = resolveMilestoneVoiceNotes(
+      voiceNotes: milestone.voiceNotes,
+      voiceNotePath: milestone.voiceNotePath,
+      voiceNoteDurationMs: milestone.voiceNoteDurationMs,
+    );
+    final rawNotes = raw['voice_notes'];
+    final embeddedNotes = <String?>[];
+    if (rawNotes is List) {
+      for (final item in rawNotes) {
+        if (item is Map && item['base64'] is String) {
+          embeddedNotes.add((item['base64'] as String).trim());
+        } else {
+          embeddedNotes.add(null);
+        }
+      }
+    }
+    final legacyEmbedded = raw['voice_note_base64'];
+    final hasLegacy =
+        legacyEmbedded is String && legacyEmbedded.trim().isNotEmpty;
+    final hasAnyEmbedded =
+        hasLegacy || embeddedNotes.any((e) => e != null && e.isNotEmpty);
+    if (!hasAnyEmbedded) return milestone;
+
     try {
-      final bytes = base64Decode(embedded.trim());
-      if (bytes.isEmpty) return milestone;
       final folder = await _localMedia.ensureMilestoneFolder(
         date: milestone.eventDate,
         milestoneId: milestone.id,
       );
       if (folder == null) return milestone;
-      final dest = '$folder/voice_note.m4a';
-      await File(dest).writeAsBytes(bytes, flush: true);
+
+      final restored = <MilestoneVoiceNote>[];
+      final count = notes.isEmpty ? (hasLegacy ? 1 : 0) : notes.length;
+      for (var i = 0; i < count; i++) {
+        final note = i < notes.length
+            ? notes[i]
+            : MilestoneVoiceNote(
+                path: '',
+                durationMs: milestone.voiceNoteDurationMs,
+              );
+        String? payload;
+        if (i < embeddedNotes.length) payload = embeddedNotes[i];
+        if ((payload == null || payload.isEmpty) && i == 0 && hasLegacy) {
+          payload = legacyEmbedded.trim();
+        }
+        if (payload == null || payload.isEmpty) {
+          if (note.path.trim().isNotEmpty) restored.add(note);
+          continue;
+        }
+        final bytes = base64Decode(payload);
+        if (bytes.isEmpty) {
+          if (note.path.trim().isNotEmpty) restored.add(note);
+          continue;
+        }
+        final dest = i == 0
+            ? p.join(folder, 'voice_note.m4a')
+            : p.join(folder, 'voice_note_$i.m4a');
+        await File(dest).writeAsBytes(bytes, flush: true);
+        restored.add(
+          MilestoneVoiceNote(path: dest, durationMs: note.durationMs),
+        );
+      }
+      if (restored.isEmpty) return milestone;
       return Milestone(
         id: milestone.id,
         userId: milestone.userId,
@@ -963,9 +1208,12 @@ class MilestoneRepositoryImpl implements MilestoneRepository {
         media: milestone.media,
         mediaItems: milestone.mediaItems,
         galleryCoverIndex: milestone.galleryCoverIndex,
-        voiceNotePath: dest,
-        voiceNoteDurationMs: milestone.voiceNoteDurationMs,
+        voiceNotePath: restored.first.path,
+        voiceNoteDurationMs: restored.first.durationMs,
+        voiceNotes: restored,
+        contour: milestone.contour,
         eventDate: milestone.eventDate,
+        datePrecision: milestone.datePrecision,
         savedLocationId: milestone.savedLocationId,
         locationName: milestone.locationName,
         locationCity: milestone.locationCity,

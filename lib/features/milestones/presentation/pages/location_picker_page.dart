@@ -74,7 +74,12 @@ class _LocationPickerPageState extends State<LocationPickerPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Seleccionar ubicación'),
+        automaticallyImplyLeading: false,
+        titleSpacing: AppTheme.spaceSm,
+        title: TextButton(
+          onPressed: _confirming ? null : () => Navigator.pop(context),
+          child: const Text('Cancelar'),
+        ),
         actions: [
           IconButton(
             tooltip: 'Centrar en mi posición',
@@ -119,9 +124,7 @@ class _LocationPickerPageState extends State<LocationPickerPage> {
                 urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                 userAgentPackageName: 'com.mosansoft.lifetime',
                 tileProvider: NetworkTileProvider(
-                  headers: const {
-                    'User-Agent': kLifeTimeOsmUserAgent,
-                  },
+                  headers: lifetimeOsmTileHeaders(),
                   cachingProvider:
                       BuiltInMapCachingProvider.getOrCreateInstance(
                     maxCacheSize: 256 * 1024 * 1024,

@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import '../../domain/entities/media_item.dart';
 import '../../domain/entities/milestone.dart';
+import '../../domain/entities/milestone_contour.dart';
+import '../../domain/entities/milestone_voice_note.dart';
 import 'milestone_title_utils.dart';
 
 /// Datos adicionales para exportación v3 (personas, categorías personalizadas, etc.).
@@ -119,6 +121,13 @@ abstract final class BitacoraBackupJson {
     final sid = m.savedLocationId;
     final String? ref =
         (sid != null && refByIsarId.containsKey(sid)) ? refByIsarId[sid] : null;
+    final notes = resolveMilestoneVoiceNotes(
+      voiceNotes: m.voiceNotes,
+      voiceNotePath: m.voiceNotePath,
+      voiceNoteDurationMs: m.voiceNoteDurationMs,
+    );
+    final first = notes.isEmpty ? null : notes.first;
+    final contour = m.contour;
 
     return {
       'id': m.id,
@@ -135,10 +144,26 @@ abstract final class BitacoraBackupJson {
       'protagonist_ids': List<String>.from(m.protagonistIds),
       'tags': List<String>.from(m.tags),
       'gallery_cover_index': m.galleryCoverIndex,
-      if ((m.voiceNotePath ?? '').trim().isNotEmpty)
-        'voice_note_path': m.voiceNotePath,
-      if (m.voiceNoteDurationMs != null)
-        'voice_note_duration_ms': m.voiceNoteDurationMs,
+      if (first != null) 'voice_note_path': first.path,
+      if (first?.durationMs != null) 'voice_note_duration_ms': first!.durationMs,
+      if (notes.isNotEmpty)
+        'voice_notes': [
+          for (final note in notes)
+            {
+              'path': note.path,
+              if (note.durationMs != null) 'duration_ms': note.durationMs,
+            },
+        ],
+      if (contour != null && (contour.name ?? '').trim().isNotEmpty)
+        'contour_name': contour.name,
+      if (contour != null && contour.ring.isNotEmpty) ...{
+        'contour_latitudes': [
+          for (final point in contour.ring) point.latitude,
+        ],
+        'contour_longitudes': [
+          for (final point in contour.ring) point.longitude,
+        ],
+      },
       if (ref != null && ref.isNotEmpty) 'saved_location_ref': ref,
       'is_public': m.isPublic,
       'created_at': m.createdAt.toUtc().toIso8601String(),
@@ -358,6 +383,17 @@ abstract final class BitacoraBackupJson {
     final driveFileId = m['drive_file_id'] as String?;
 
     final mediaItems = _parseMediaItems(m['media_items']);
+    final legacyVoicePath =
+        (m['voice_note_path'] as String?)?.trim().isNotEmpty == true
+            ? (m['voice_note_path'] as String).trim()
+            : null;
+    final legacyVoiceDuration = (m['voice_note_duration_ms'] as num?)?.toInt();
+    final voiceNotes = resolveMilestoneVoiceNotes(
+      voiceNotes: _parseVoiceNotes(m['voice_notes']),
+      voiceNotePath: legacyVoicePath,
+      voiceNoteDurationMs: legacyVoiceDuration,
+    );
+    final firstVoice = voiceNotes.isEmpty ? null : voiceNotes.first;
 
     final title = titleRaw.isNotEmpty
         ? titleRaw
@@ -377,10 +413,10 @@ abstract final class BitacoraBackupJson {
       media: const [],
       mediaItems: mediaItems,
       galleryCoverIndex: galleryCover,
-      voiceNotePath: (m['voice_note_path'] as String?)?.trim().isNotEmpty == true
-          ? (m['voice_note_path'] as String).trim()
-          : null,
-      voiceNoteDurationMs: (m['voice_note_duration_ms'] as num?)?.toInt(),
+      voiceNotePath: firstVoice?.path ?? legacyVoicePath,
+      voiceNoteDurationMs: firstVoice?.durationMs ?? legacyVoiceDuration,
+      voiceNotes: voiceNotes,
+      contour: _parseContour(m),
       eventDate: eventDate,
       datePrecision:
           (m['date_precision'] as String?)?.trim().toLowerCase() == 'year'
@@ -429,6 +465,44 @@ abstract final class BitacoraBackupJson {
         .map((e) => '$e'.trim())
         .where((s) => s.isNotEmpty)
         .toList();
+  }
+
+  static List<MilestoneVoiceNote> _parseVoiceNotes(Object? raw) {
+    if (raw is! List) return const [];
+    final out = <MilestoneVoiceNote>[];
+    for (final e in raw) {
+      if (e is! Map) continue;
+      final mm = Map<String, dynamic>.from(e);
+      final path = (mm['path'] as String?)?.trim() ?? '';
+      if (path.isEmpty) continue;
+      out.add(
+        MilestoneVoiceNote(
+          path: path,
+          durationMs: (mm['duration_ms'] as num?)?.toInt(),
+        ),
+      );
+    }
+    return out;
+  }
+
+  static MilestoneContour? _parseContour(Map<String, dynamic> m) {
+    final lats = m['contour_latitudes'];
+    final lons = m['contour_longitudes'];
+    if (lats is! List || lons is! List) return null;
+    final n = lats.length < lons.length ? lats.length : lons.length;
+    if (n < 3) return null;
+    final ring = <ContourPoint>[];
+    for (var i = 0; i < n; i++) {
+      final lat = lats[i];
+      final lon = lons[i];
+      if (lat is! num || lon is! num) return null;
+      ring.add(ContourPoint(latitude: lat.toDouble(), longitude: lon.toDouble()));
+    }
+    final name = (m['contour_name'] as String?)?.trim();
+    return MilestoneContour(
+      name: (name == null || name.isEmpty) ? null : name,
+      ring: ring,
+    );
   }
 
   static List<MediaItem> _parseMediaItems(Object? raw) {

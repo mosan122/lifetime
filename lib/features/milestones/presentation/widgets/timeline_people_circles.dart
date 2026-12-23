@@ -40,7 +40,9 @@ class _TimelinePeopleCirclesState extends State<TimelinePeopleCircles> {
     if (!listEquals(widget.participantIds, oldWidget.participantIds) ||
         widget.peopleDataRevision != oldWidget.peopleDataRevision ||
         widget.omitFaceForLinkedUserId != oldWidget.omitFaceForLinkedUserId) {
-      setState(() => _future = _load());
+      setState(() {
+        _future = _load();
+      });
     }
   }
 

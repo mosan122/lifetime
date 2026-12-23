@@ -3,7 +3,9 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:osm_nominatim/osm_nominatim.dart';
 
+import '../../domain/entities/milestone_contour.dart';
 import '../models/milestone_location_data.dart';
+import '../utils/contour_simplify.dart';
 import 'osm_identity.dart';
 
 /// Espacia las peticiones a Nominatim: como máximo una por segundo en toda la app.
@@ -98,6 +100,8 @@ class PlaceAutocompleteService {
         country: (country?.trim().isEmpty ?? true) ? null : country?.trim(),
         latitude: lat,
         longitude: lon,
+        osmType: p.osmType,
+        osmId: p.osmId,
       );
     }).toList();
   }
@@ -221,5 +225,206 @@ class PlaceAutocompleteService {
       latitude: fallbackLat,
       longitude: fallbackLon,
     );
+  }
+
+  /// Contorno del municipio, o de la zona si el punto ya es un área.
+  /// Null si no hay polígono o falla la red. No lanza.
+  Future<MilestoneContour?> fetchContour({
+    required double latitude,
+    required double longitude,
+    String? osmType,
+    int? osmId,
+  }) async {
+    try {
+      return await _fetchContourBody(
+        latitude: latitude,
+        longitude: longitude,
+        osmType: osmType,
+        osmId: osmId,
+      ).timeout(const Duration(seconds: 8));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<MilestoneContour?> _fetchContourBody({
+    required double latitude,
+    required double longitude,
+    String? osmType,
+    int? osmId,
+  }) async {
+    final lookupId = _lookupOsmId(osmType, osmId);
+    if (lookupId != null) {
+      final looked = await _lookupContour(lookupId);
+      if (looked != null) return looked;
+    }
+    final local = await _reverseContour(
+      latitude: latitude,
+      longitude: longitude,
+      zoom: 16,
+    );
+    if (local != null && _looksLikeOwnArea(local.raw)) {
+      return local.contour;
+    }
+    final municipal = await _reverseContour(
+      latitude: latitude,
+      longitude: longitude,
+      zoom: 10,
+    );
+    if (municipal != null) return municipal.contour;
+    // Nominatim respondió sin polígono: se guarda vacío para no repetir.
+    return const MilestoneContour(name: '', ring: []);
+  }
+
+  String? _lookupOsmId(String? osmType, int? osmId) {
+    if (osmId == null || osmId <= 0) return null;
+    final raw = (osmType ?? '').trim().toLowerCase();
+    final prefix = switch (raw) {
+      'r' || 'relation' => 'R',
+      'w' || 'way' => 'W',
+      'n' || 'node' => 'N',
+      _ => '',
+    };
+    if (prefix.isEmpty) return null;
+    return '$prefix$osmId';
+  }
+
+  Future<MilestoneContour?> _lookupContour(String osmIds) async {
+    final uri = Uri.https(
+      'nominatim.openstreetmap.org',
+      '/lookup',
+      <String, String>{
+        'osm_ids': osmIds,
+        'format': 'json',
+        'polygon_geojson': '1',
+        'accept-language': 'es',
+      },
+    );
+    await NominatimRateLimit.acquire();
+    final resp = await _http.get(
+      uri,
+      headers: const {
+        'Accept': 'application/json',
+        'User-Agent': kLifeTimeOsmUserAgent,
+      },
+    );
+    if (resp.statusCode < 200 || resp.statusCode >= 300) return null;
+    final decoded = jsonDecode(resp.body);
+    if (decoded is! List || decoded.isEmpty) return null;
+    final first = decoded.first;
+    if (first is! Map<String, dynamic>) return null;
+    final ring = _ringFromGeoJson(first['geojson']);
+    if (ring.length < 3) return null;
+    final name = (first['name'] as String?)?.trim();
+    final display = (first['display_name'] as String?)?.trim();
+    return MilestoneContour(
+      name: (name != null && name.isNotEmpty)
+          ? name
+          : (display == null || display.isEmpty ? null : display),
+      ring: simplifyContourRing(ring),
+    );
+  }
+
+  Future<({MilestoneContour contour, Map<String, dynamic> raw})?>
+      _reverseContour({
+    required double latitude,
+    required double longitude,
+    required int zoom,
+  }) async {
+    final uri = Uri.https(
+      'nominatim.openstreetmap.org',
+      '/reverse',
+      <String, String>{
+        'format': 'jsonv2',
+        'lat': latitude.toString(),
+        'lon': longitude.toString(),
+        'polygon_geojson': '1',
+        'zoom': '$zoom',
+        'addressdetails': '1',
+        'accept-language': 'es',
+      },
+    );
+    await NominatimRateLimit.acquire();
+    final resp = await _http.get(
+      uri,
+      headers: const {
+        'Accept': 'application/json',
+        'User-Agent': kLifeTimeOsmUserAgent,
+      },
+    );
+    if (resp.statusCode < 200 || resp.statusCode >= 300) {
+      throw StateError('Nominatim ${resp.statusCode}');
+    }
+    if (resp.body.trimLeft().startsWith('<')) {
+      throw StateError('Nominatim HTML');
+    }
+    final decoded = jsonDecode(resp.body);
+    if (decoded is! Map<String, dynamic>) return null;
+    if (decoded['error'] != null) return null;
+    final ring = _ringFromGeoJson(decoded['geojson']);
+    if (ring.length < 3) return null;
+    final name = (decoded['name'] as String?)?.trim();
+    final display = (decoded['display_name'] as String?)?.trim();
+    return (
+      contour: MilestoneContour(
+        name: (name != null && name.isNotEmpty)
+            ? name
+            : (display == null || display.isEmpty ? null : display),
+        ring: simplifyContourRing(ring),
+      ),
+      raw: decoded,
+    );
+  }
+
+  bool _looksLikeOwnArea(Map<String, dynamic> raw) {
+    final category = '${raw['category'] ?? raw['class'] ?? ''}'.toLowerCase();
+    final type = '${raw['type'] ?? ''}'.toLowerCase();
+    final osmType = '${raw['osm_type'] ?? ''}'.toLowerCase();
+    const areaCategories = {
+      'boundary',
+      'leisure',
+      'landuse',
+      'natural',
+      'place',
+    };
+    if (category == 'boundary' || type == 'administrative') return true;
+    if (areaCategories.contains(category) &&
+        (osmType == 'relation' || osmType == 'way')) {
+      return type != 'city' && type != 'town' && type != 'village';
+    }
+    return false;
+  }
+
+  List<ContourPoint> _ringFromGeoJson(Object? raw) {
+    if (raw is! Map) return const [];
+    final type = '${raw['type'] ?? ''}';
+    final coords = raw['coordinates'];
+    if (type == 'Polygon') return _outerRing(coords);
+    if (type == 'MultiPolygon' && coords is List) {
+      var best = <ContourPoint>[];
+      for (final polygon in coords) {
+        final ring = _outerRing(polygon);
+        if (ring.length > best.length) best = ring;
+      }
+      return best;
+    }
+    return const [];
+  }
+
+  List<ContourPoint> _outerRing(Object? polygonCoords) {
+    if (polygonCoords is! List || polygonCoords.isEmpty) return const [];
+    final outer = polygonCoords.first;
+    if (outer is! List) return const [];
+    final ring = <ContourPoint>[];
+    for (final point in outer) {
+      if (point is! List || point.length < 2) continue;
+      final lon = point[0];
+      final lat = point[1];
+      if (lat is! num || lon is! num) continue;
+      ring.add(
+        ContourPoint(latitude: lat.toDouble(), longitude: lon.toDouble()),
+      );
+    }
+    return ring;
   }
 }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -11,6 +12,7 @@ import '../../../../core/config/app_flags.dart';
 import '../../../../core/failures/failure.dart';
 import '../../../../core/services/place_autocomplete_service.dart';
 import '../../../../core/models/milestone_location_data.dart';
+import '../../../../core/utils/milestone_ownership.dart';
 import '../../../../core/utils/milestone_title_utils.dart';
 import '../../../../core/utils/person_display_helpers.dart';
 import '../../../../core/services/location_service.dart';
@@ -19,6 +21,9 @@ import '../../../../core/constants/milestone_categories.dart';
 import '../../../../core/exceptions/duplicate_saved_location_name_exception.dart';
 import '../../../../domain/entities/media_item.dart';
 import '../../../../domain/entities/milestone.dart';
+import '../../../../domain/entities/milestone_contour.dart';
+import '../../../../domain/entities/milestone_voice_note.dart';
+import '../../../../domain/repositories/milestone_repository.dart';
 import '../../../../domain/services/face_cropper_service.dart';
 import '../../../../injection_container.dart';
 import '../../../../data/datasources/isar_milestone_datasource.dart';
@@ -28,6 +33,7 @@ import '../../../auth/presentation/bloc/auth_cubit.dart';
 import '../../../profile/data/datasources/user_profile_local_datasource.dart';
 import '../../../profile/domain/entities/user_profile_details.dart';
 import '../bloc/create_milestone_cubit.dart';
+import '../bloc/delete_milestone_cubit.dart';
 import '../bloc/edit_milestone_cubit.dart';
 import '../../data/datasources/isar_person_datasource.dart';
 import '../../data/models/local/media_item_embed.dart';
@@ -36,6 +42,7 @@ import '../../data/models/local/category_collection.dart';
 import '../../data/models/local/saved_location_collection.dart';
 import '../widgets/milestone_form_row.dart';
 import '../widgets/milestone_form_sections.dart';
+import '../widgets/milestone_place_preview_sheet.dart';
 import '../widgets/milestone_voice_section.dart';
 import '../widgets/face_source_bottom_sheet.dart';
 import '../widgets/milestone_participant_picker_sheet.dart';
@@ -43,6 +50,7 @@ import '../widgets/person_avatar_badge.dart';
 import '../widgets/person_name_alert_dialog.dart';
 import '../../../sync/schedule_cloud_sync.dart';
 import 'location_picker_page.dart';
+import 'milestone_detail_page.dart';
 
 int _clampGalleryCoverIndexForCount(int coverIndex, int mediaCount) {
   if (mediaCount <= 0) return 0;
@@ -70,53 +78,87 @@ int _adjustGalleryCoverAfterRemove({
 String milestoneTitleFromDescription(String description) =>
     milestoneFallbackTitleFromDescription(description);
 
-/// Hay contenido suficiente para guardar sin exigir un relato.
-bool milestoneFormHasContent({
-  required String title,
-  required String note,
-  required bool hasMedia,
-  required bool hasLocation,
-  required bool hasPeople,
-  bool hasVoice = false,
-}) {
-  return title.trim().isNotEmpty ||
-      note.trim().isNotEmpty ||
-      hasMedia ||
-      hasLocation ||
-      hasPeople ||
-      hasVoice;
-}
+/// El título es obligatorio. Relato, medios, lugar, personas y voz son opcionales.
+/// El participante «yo» se añade solo y no cuenta como dato escrito.
+bool milestoneFormHasContent({required String title}) =>
+    title.trim().isNotEmpty;
 
 class AddMilestonePage extends StatelessWidget {
   final Milestone? initial;
+  final String? accessToken;
 
-  const AddMilestonePage({super.key, this.initial});
+  final VoidCallback? onLocalMilestoneChanged;
+  final PlaceAutocompleteService? placeService;
+
+  const AddMilestonePage({
+    super.key,
+    this.initial,
+    this.accessToken,
+    this.onLocalMilestoneChanged,
+    this.placeService,
+  });
 
   @override
   Widget build(BuildContext context) {
     if (initial != null) {
-      return BlocProvider(
-        create: (_) => sl<EditMilestoneCubit>(),
-        child: _EditMilestoneView(milestone: initial!),
+      return MultiBlocProvider(
+        providers: [
+          BlocProvider(create: (_) => sl<EditMilestoneCubit>()),
+          BlocProvider(create: (_) => sl<DeleteMilestoneCubit>()),
+        ],
+        child: _EditMilestoneView(
+          milestone: initial!,
+          accessToken: accessToken,
+          placeService: placeService,
+        ),
       );
     }
     return BlocProvider(
       create: (_) => sl<CreateMilestoneCubit>(),
-      child: const _CreateMilestoneView(),
+      child: _CreateMilestoneView(
+        onLocalMilestoneChanged: onLocalMilestoneChanged,
+        placeService: placeService,
+      ),
     );
+  }
+}
+
+Future<MilestoneContour?> _contourForPlace(
+  PlaceAutocompleteService service,
+  MilestoneLocationData? place,
+) async {
+  final lat = place?.latitude;
+  final lon = place?.longitude;
+  if (lat == null || lon == null) return null;
+  try {
+    return await service.fetchContour(
+      latitude: lat,
+      longitude: lon,
+      osmType: place?.osmType,
+      osmId: place?.osmId,
+    );
+  } catch (_) {
+    return null;
   }
 }
 
 // ── Create mode ───────────────────────────────────────────────────────────────
 
 class _CreateMilestoneView extends StatefulWidget {
-  const _CreateMilestoneView();
+  const _CreateMilestoneView({
+    this.onLocalMilestoneChanged,
+    this.placeService,
+  });
+
+  final VoidCallback? onLocalMilestoneChanged;
+  final PlaceAutocompleteService? placeService;
 
   @override
   State<_CreateMilestoneView> createState() => _CreateMilestoneViewState();
 }
 
-class _CreateMilestoneViewState extends State<_CreateMilestoneView> {
+class _CreateMilestoneViewState extends State<_CreateMilestoneView>
+    with WidgetsBindingObserver {
   final _titleController = TextEditingController();
   final _noteController = TextEditingController();
   final _picker = ImagePicker();
@@ -124,7 +166,8 @@ class _CreateMilestoneViewState extends State<_CreateMilestoneView> {
   final Set<String> _protagonistIds = {};
   final _faceCropService = sl<FaceCropperService>();
   final _personDs = sl<IsarPersonDataSource>();
-  final _placeAutocomplete = PlaceAutocompleteService();
+  late final PlaceAutocompleteService _placeAutocomplete;
+  bool _preparingSave = false;
   DateTime _selectedDate = DateTime.now();
   String _datePrecision = 'day';
   String _categoryId = 'otros';
@@ -133,16 +176,49 @@ class _CreateMilestoneViewState extends State<_CreateMilestoneView> {
   final List<MilestoneMediaDraft> _selectedMedia = [];
   MilestoneLocationData? _pickedPlace;
   int? _savedLocationId;
-  String? _voicePath;
-  int? _voiceDurationMs;
+  List<MilestoneVoiceNote> _voiceNotes = [];
+  final _voiceKey = GlobalKey<MilestoneVoiceSectionState>();
+  bool _cancellingVoice = false;
   int? _importingImagesTotal;
   int _importingImagesDone = 0;
+  MilestoneContour? _readyContour;
+  MilestoneLocationData? _contourPlace;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _placeAutocomplete = widget.placeService ?? PlaceAutocompleteService();
     _loadCategories();
     WidgetsBinding.instance.addPostFrameCallback((_) => _bootstrapSelfFromProfile());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (_cancellingVoice) return;
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive) {
+      unawaited(_voiceKey.currentState?.stopAndKeep() ?? Future<void>.value());
+    }
+  }
+
+  Future<void> _cancelCreate() async {
+    _cancellingVoice = true;
+    await _voiceKey.currentState?.discardUnsavedTakes();
+    if (!mounted) return;
+    Navigator.pop(context);
+  }
+
+  void _prefetchContour(MilestoneLocationData? place) {
+    _readyContour = null;
+    _contourPlace = place;
+    if (place?.latitude == null || place?.longitude == null) return;
+    final token = place;
+    unawaited(() async {
+      final contour = await _contourForPlace(_placeAutocomplete, place);
+      if (!mounted || !identical(_contourPlace, token)) return;
+      _readyContour = contour;
+    }());
   }
 
   Future<void> _loadCategories() async {
@@ -291,6 +367,7 @@ class _CreateMilestoneViewState extends State<_CreateMilestoneView> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _titleController.dispose();
     _noteController.dispose();
     super.dispose();
@@ -377,19 +454,26 @@ class _CreateMilestoneViewState extends State<_CreateMilestoneView> {
   }
 
   Future<void> _openPlaceSheet() async {
-    final initialQuery = _pickedPlace?.name.trim() ?? '';
-    final result = await showPlacePickerSheet(
+    await _openPlaceFlow(
       context: context,
-      initialQuery: initialQuery,
+      pickedPlace: _pickedPlace,
+      savedLocationId: _savedLocationId,
       service: _placeAutocomplete,
+      onPicked: (place, savedId) {
+        setState(() {
+          _pickedPlace = place;
+          _savedLocationId = savedId;
+        });
+        _prefetchContour(place);
+      },
+      onCleared: () {
+        setState(() {
+          _pickedPlace = null;
+          _savedLocationId = null;
+        });
+        _prefetchContour(null);
+      },
     );
-    if (!mounted) return;
-    if (result != null) {
-      setState(() {
-        _pickedPlace = result.place;
-        _savedLocationId = result.savedLocationId;
-      });
-    }
   }
 
   String _categoryLabel() {
@@ -464,24 +548,21 @@ class _CreateMilestoneViewState extends State<_CreateMilestoneView> {
     );
   }
 
-  bool _canSave() => milestoneFormHasContent(
-        title: _titleController.text,
-        note: _noteController.text,
-        hasMedia: _selectedMedia.isNotEmpty,
-        hasLocation: _pickedPlace != null,
-        hasPeople: _participants.isNotEmpty,
-        hasVoice: (_voicePath ?? '').trim().isNotEmpty,
-      );
+  bool _canSave() => milestoneFormHasContent(title: _titleController.text);
 
-  void _submit(BuildContext context) {
-    if (!_canSave()) return;
+  Future<void> _submit(BuildContext context) async {
+    if (!_canSave() || _preparingSave) return;
+    setState(() => _preparingSave = true);
     final note = _noteController.text.trim();
     final title = _titleController.text.trim();
     final picked = _pickedPlace;
     final usePicked = picked != null;
     final coordsLat = usePicked ? picked.latitude : null;
     final coordsLon = usePicked ? picked.longitude : null;
-    context.read<CreateMilestoneCubit>().submit(
+    final contour = identical(_contourPlace, picked) ? _readyContour : null;
+    if (!mounted) return;
+    setState(() => _preparingSave = false);
+    this.context.read<CreateMilestoneCubit>().submit(
           title: title.isEmpty ? null : title,
           userNote: note,
           eventDate: _selectedDate,
@@ -499,8 +580,11 @@ class _CreateMilestoneViewState extends State<_CreateMilestoneView> {
           protagonistIds: _protagonistIds
               .where((id) => _participants.any((p) => p.id == id))
               .toList(),
-          voiceNotePath: _voicePath,
-          voiceNoteDurationMs: _voiceDurationMs,
+          voiceNotePath: _voiceNotes.isEmpty ? null : _voiceNotes.first.path,
+          voiceNoteDurationMs:
+              _voiceNotes.isEmpty ? null : _voiceNotes.first.durationMs,
+          voiceNotes: _voiceNotes,
+          contour: contour,
         );
   }
 
@@ -512,7 +596,18 @@ class _CreateMilestoneViewState extends State<_CreateMilestoneView> {
       listener: (context, state) {
         if (state is CreateMilestoneSuccess) {
           _maybeSavePickedPlace();
-          Navigator.pop(context, true);
+          widget.onLocalMilestoneChanged?.call();
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(
+              builder: (_) => MilestoneDetailPage(
+                milestone: state.milestone,
+                popResult: true,
+                onLocalMilestoneChanged: widget.onLocalMilestoneChanged,
+              ),
+            ),
+            result: true,
+          );
         }
         if (state is CreateMilestoneError) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -524,8 +619,9 @@ class _CreateMilestoneViewState extends State<_CreateMilestoneView> {
         }
       },
       builder: (context, state) {
-        final isSubmitting = state is CreateMilestoneSubmitting;
-        final step = isSubmitting ? state.step : null;
+        final isSubmitting =
+            state is CreateMilestoneSubmitting || _preparingSave;
+        final step = state is CreateMilestoneSubmitting ? state.step : null;
 
         return Scaffold(
           resizeToAvoidBottomInset: true,
@@ -533,7 +629,7 @@ class _CreateMilestoneViewState extends State<_CreateMilestoneView> {
             automaticallyImplyLeading: false,
             titleSpacing: AppTheme.spaceSm,
             title: TextButton(
-              onPressed: isSubmitting ? null : () => Navigator.pop(context),
+              onPressed: isSubmitting ? null : _cancelCreate,
               child: const Text('Cancelar'),
             ),
           ),
@@ -558,7 +654,7 @@ class _CreateMilestoneViewState extends State<_CreateMilestoneView> {
                       textCapitalization: TextCapitalization.sentences,
                       textInputAction: TextInputAction.next,
                       style: AppTheme.milestoneTitle,
-                      decoration: _plainFieldDecoration('Título (opcional)'),
+                      decoration: _plainFieldDecoration('Título'),
                     ),
                     const SizedBox(height: AppTheme.spaceMd),
                     TextField(
@@ -584,13 +680,12 @@ class _CreateMilestoneViewState extends State<_CreateMilestoneView> {
                     ),
                     const SizedBox(height: AppTheme.spaceLg),
                     MilestoneVoiceSection(
+                      key: _voiceKey,
                       enabled: !isSubmitting,
-                      path: _voicePath,
-                      durationMs: _voiceDurationMs,
-                      onChanged: (path, duration) => setState(() {
-                        _voicePath = path;
-                        _voiceDurationMs = duration;
-                      }),
+                      notes: _voiceNotes,
+                      onChanged: (notes) => setState(() => _voiceNotes = notes),
+                      onCancelRecording: () => _cancellingVoice = true,
+                      onCancelMilestone: () => unawaited(_cancelCreate()),
                     ),
                     const SizedBox(height: AppTheme.spaceLg),
                     MilestoneFormRow(
@@ -707,13 +802,20 @@ class _CreateMilestoneViewState extends State<_CreateMilestoneView> {
 
 class _EditMilestoneView extends StatefulWidget {
   final Milestone milestone;
-  const _EditMilestoneView({required this.milestone});
+  final String? accessToken;
+  final PlaceAutocompleteService? placeService;
+  const _EditMilestoneView({
+    required this.milestone,
+    this.accessToken,
+    this.placeService,
+  });
 
   @override
   State<_EditMilestoneView> createState() => _EditMilestoneViewState();
 }
 
-class _EditMilestoneViewState extends State<_EditMilestoneView> {
+class _EditMilestoneViewState extends State<_EditMilestoneView>
+    with WidgetsBindingObserver {
   late final TextEditingController _titleController;
   late final TextEditingController _descController;
   late DateTime _selectedDate;
@@ -723,10 +825,15 @@ class _EditMilestoneViewState extends State<_EditMilestoneView> {
   bool _loadingCategories = true;
   MilestoneLocationData? _pickedPlace;
   int? _savedLocationId;
-  String? _voicePath;
-  int? _voiceDurationMs;
-  bool _voiceCleared = false;
-  final _placeAutocomplete = PlaceAutocompleteService();
+  List<MilestoneVoiceNote> _voiceNotes = [];
+  final _voiceKey = GlobalKey<MilestoneVoiceSectionState>();
+  bool _cancellingVoice = false;
+  bool _preparingSave = false;
+  late final PlaceAutocompleteService _placeAutocomplete;
+  late Milestone _editing;
+  var _formReady = false;
+  MilestoneContour? _readyContour;
+  MilestoneLocationData? _contourPlace;
 
   final List<PersonCollection> _participants = [];
   final Set<String> _protagonistIds = {};
@@ -742,41 +849,82 @@ class _EditMilestoneViewState extends State<_EditMilestoneView> {
   @override
   void initState() {
     super.initState();
-    _titleController = TextEditingController(text: widget.milestone.title);
-    _descController =
-        TextEditingController(text: widget.milestone.description ?? '');
-    _savedLocationId = widget.milestone.savedLocationId;
+    WidgetsBinding.instance.addObserver(this);
+    _placeAutocomplete = widget.placeService ?? PlaceAutocompleteService();
+    _editing = widget.milestone;
+    _titleController = TextEditingController();
+    _descController = TextEditingController();
     _selectedDate = widget.milestone.eventDate;
+    _datePrecision = 'day';
+    _categoryId = 'otros';
+    _existingMedia = [];
+    _galleryCoverIndex = 0;
+    _loadCategories();
+    unawaited(_reloadEditing());
+  }
+
+  Future<void> _reloadEditing() async {
+    var loaded = widget.milestone;
+    try {
+      if (sl.isRegistered<MilestoneRepository>()) {
+        final result =
+            await sl<MilestoneRepository>().getMilestoneById(loaded.id);
+        result.fold((_) {}, (fresh) => loaded = fresh);
+      }
+    } catch (_) {}
+    if (!mounted) return;
+    _editing = loaded;
+    _titleController.text = loaded.title;
+    _descController.text = loaded.description ?? '';
+    _savedLocationId = loaded.savedLocationId;
+    _selectedDate = loaded.eventDate;
     _datePrecision =
-        widget.milestone.datePrecision.trim().toLowerCase() == 'year'
-            ? 'year'
-            : 'day';
-    _categoryId = (widget.milestone.categoryId ?? 'otros').trim().isEmpty
+        loaded.datePrecision.trim().toLowerCase() == 'year' ? 'year' : 'day';
+    _categoryId = (loaded.categoryId ?? 'otros').trim().isEmpty
         ? 'otros'
-        : widget.milestone.categoryId!.trim().toLowerCase();
-    _existingMedia = List.from(widget.milestone.mediaItems);
+        : loaded.categoryId!.trim().toLowerCase();
+    _existingMedia = List.from(loaded.mediaItems);
     _galleryCoverIndex = _clampGalleryCoverIndexForCount(
-      widget.milestone.galleryCoverIndex,
+      loaded.galleryCoverIndex,
       _existingMedia.length,
     );
-    _loadCategories();
-    _loadParticipants();
     _protagonistIds
       ..clear()
-      ..addAll(widget.milestone.protagonistIds);
-    _voicePath = widget.milestone.voiceNotePath;
-    _voiceDurationMs = widget.milestone.voiceNoteDurationMs;
-
-    final existingName = (widget.milestone.locationName ?? '').trim();
-    if (existingName.isNotEmpty) {
-      _pickedPlace = MilestoneLocationData(
-        name: existingName,
-        city: widget.milestone.locationCity,
-        country: widget.milestone.locationCountry,
-        latitude: widget.milestone.latitude,
-        longitude: widget.milestone.longitude,
-      );
+      ..addAll(loaded.protagonistIds);
+    _voiceNotes = List<MilestoneVoiceNote>.from(
+      resolveMilestoneVoiceNotes(
+        voiceNotes: loaded.voiceNotes,
+        voiceNotePath: loaded.voiceNotePath,
+        voiceNoteDurationMs: loaded.voiceNoteDurationMs,
+      ),
+    );
+    final existingName = (loaded.locationName ?? '').trim();
+    _pickedPlace = existingName.isEmpty
+        ? null
+        : MilestoneLocationData(
+            name: existingName,
+            city: loaded.locationCity,
+            country: loaded.locationCountry,
+            latitude: loaded.latitude,
+            longitude: loaded.longitude,
+          );
+    setState(() => _formReady = true);
+    unawaited(_loadParticipants());
+    if (loaded.contour?.hasRing != true) {
+      _prefetchContour(_pickedPlace);
     }
+  }
+
+  void _prefetchContour(MilestoneLocationData? place) {
+    _readyContour = null;
+    _contourPlace = place;
+    if (place?.latitude == null || place?.longitude == null) return;
+    final token = place;
+    unawaited(() async {
+      final contour = await _contourForPlace(_placeAutocomplete, place);
+      if (!mounted || !identical(_contourPlace, token)) return;
+      _readyContour = contour;
+    }());
   }
 
   Future<void> _loadCategories() async {
@@ -804,7 +952,7 @@ class _EditMilestoneViewState extends State<_EditMilestoneView> {
   }
 
   Future<void> _loadParticipants() async {
-    final ids = widget.milestone.participantIds;
+    final ids = _editing.participantIds;
     if (ids.isEmpty) return;
     final loaded = await _personDs.fetchByIds(ids);
     if (!mounted) return;
@@ -818,9 +966,26 @@ class _EditMilestoneViewState extends State<_EditMilestoneView> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _titleController.dispose();
     _descController.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (_cancellingVoice) return;
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive) {
+      unawaited(_voiceKey.currentState?.stopAndKeep() ?? Future<void>.value());
+    }
+  }
+
+  Future<void> _cancelEdit() async {
+    _cancellingVoice = true;
+    await _voiceKey.currentState?.discardUnsavedTakes();
+    if (!mounted) return;
+    Navigator.pop(context);
   }
 
   Future<void> _pickImages() async {
@@ -927,19 +1092,26 @@ class _EditMilestoneViewState extends State<_EditMilestoneView> {
   }
 
   Future<void> _openPlaceSheet() async {
-    final initialQuery = (_pickedPlace?.name ?? '').trim();
-    final result = await showPlacePickerSheet(
+    await _openPlaceFlow(
       context: context,
-      initialQuery: initialQuery,
+      pickedPlace: _pickedPlace,
+      savedLocationId: _savedLocationId,
       service: _placeAutocomplete,
+      onPicked: (place, savedId) {
+        setState(() {
+          _pickedPlace = place;
+          _savedLocationId = savedId;
+        });
+        _prefetchContour(place);
+      },
+      onCleared: () {
+        setState(() {
+          _pickedPlace = null;
+          _savedLocationId = null;
+        });
+        _prefetchContour(null);
+      },
     );
-    if (!mounted) return;
-    if (result != null) {
-      setState(() {
-        _pickedPlace = result.place;
-        _savedLocationId = result.savedLocationId;
-      });
-    }
   }
 
   String _categoryLabel() {
@@ -1022,17 +1194,11 @@ class _EditMilestoneViewState extends State<_EditMilestoneView> {
     );
   }
 
-  bool _canSave() => milestoneFormHasContent(
-        title: _titleController.text,
-        note: _descController.text,
-        hasMedia: _existingMedia.isNotEmpty || _newMedia.isNotEmpty,
-        hasLocation: _pickedPlace != null,
-        hasPeople: _participants.isNotEmpty,
-        hasVoice: !_voiceCleared && (_voicePath ?? '').trim().isNotEmpty,
-      );
+  bool _canSave() => milestoneFormHasContent(title: _titleController.text);
 
-  void _submit(BuildContext context) {
-    if (!_canSave()) return;
+  Future<void> _submit(BuildContext context) async {
+    if (!_canSave() || _preparingSave) return;
+    setState(() => _preparingSave = true);
     final desc = _descController.text.trim();
     final picked = _pickedPlace;
     final usePicked = picked != null;
@@ -1047,8 +1213,22 @@ class _EditMilestoneViewState extends State<_EditMilestoneView> {
       _galleryCoverIndex,
       totalMedia,
     );
-    context.read<EditMilestoneCubit>().submit(
-          id: widget.milestone.id,
+    final samePlace = coordsLat == _editing.latitude &&
+        coordsLon == _editing.longitude;
+    MilestoneContour? contour;
+    var clearContour = false;
+    if (coordsLat == null || coordsLon == null) {
+      clearContour = _editing.contour != null;
+    } else if (samePlace && _editing.contour?.hasRing == true) {
+      contour = _editing.contour;
+    } else {
+      contour = identical(_contourPlace, picked) ? _readyContour : null;
+      if (contour == null && !samePlace) clearContour = true;
+    }
+    if (!mounted) return;
+    setState(() => _preparingSave = false);
+    this.context.read<EditMilestoneCubit>().submit(
+          id: _editing.id,
           title: title,
           description: desc,
           categoryId: _categoryId,
@@ -1060,6 +1240,9 @@ class _EditMilestoneViewState extends State<_EditMilestoneView> {
           locationCountry: usePicked ? picked.country : null,
           latitude: coordsLat,
           longitude: coordsLon,
+          clearLocation: !usePicked,
+          clearCoordinates:
+              usePicked && (coordsLat == null || coordsLon == null),
           participantIds: _participants.map((p) => p.id).toList(),
           protagonistIds: _protagonistIds
               .where((id) => _participants.any((p) => p.id == id))
@@ -1068,19 +1251,73 @@ class _EditMilestoneViewState extends State<_EditMilestoneView> {
           newMediaFiles: _newMedia.map((m) => m.file).toList(),
           newMediaTypes: _newMedia.map((m) => m.type).toList(),
           galleryCoverIndex: cover,
-          voiceNotePath: _voiceCleared ? null : _voicePath,
-          voiceNoteDurationMs: _voiceCleared ? null : _voiceDurationMs,
-          clearVoiceNote: _voiceCleared,
+          voiceNotePath: _voiceNotes.isEmpty ? null : _voiceNotes.first.path,
+          voiceNoteDurationMs:
+              _voiceNotes.isEmpty ? null : _voiceNotes.first.durationMs,
+          voiceNotes: _voiceNotes,
+          clearVoiceNote: _voiceNotes.isEmpty,
+          contour: contour,
+          clearContour: clearContour,
         );
+  }
+
+  Future<void> _confirmDelete() async {
+    final cubit = context.read<DeleteMilestoneCubit>();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        backgroundColor: AppTheme.cream,
+        title: const Text('Borrar hito'),
+        content: const Text(
+          '¿Seguro? Esta acción no se puede deshacer.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogCtx, false),
+            child: Text(
+              'Cancelar',
+              style: TextStyle(color: Colors.grey.shade600),
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogCtx, true),
+            child: Text(
+              'Borrar',
+              style: TextStyle(
+                color: Theme.of(dialogCtx).colorScheme.error,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      cubit.delete(_editing.id, accessToken: widget.accessToken);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    return BlocConsumer<EditMilestoneCubit, EditMilestoneState>(
+    return BlocListener<DeleteMilestoneCubit, DeleteMilestoneState>(
+      listener: (context, state) {
+        if (state is DeleteMilestoneSuccess) {
+          Navigator.pop(context, 'deleted');
+        }
+        if (state is DeleteMilestoneError) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(state.message),
+              backgroundColor: Colors.red.shade700,
+            ),
+          );
+        }
+      },
+      child: BlocConsumer<EditMilestoneCubit, EditMilestoneState>(
       listener: (context, state) {
         if (state is EditMilestoneSuccess) {
           _maybeSavePickedPlace();
-          Navigator.pop(context, true);
+          Navigator.pop(context, state.milestone);
         }
         if (state is EditMilestoneError) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -1092,7 +1329,16 @@ class _EditMilestoneViewState extends State<_EditMilestoneView> {
         }
       },
       builder: (context, state) {
-        final isSubmitting = state is EditMilestoneSubmitting;
+        final isSubmitting = state is EditMilestoneSubmitting ||
+            _preparingSave ||
+            context.watch<DeleteMilestoneCubit>().state
+                is DeleteMilestoneDeleting;
+
+        if (!_formReady) {
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
+        }
 
         return Scaffold(
           resizeToAvoidBottomInset: true,
@@ -1100,7 +1346,7 @@ class _EditMilestoneViewState extends State<_EditMilestoneView> {
             automaticallyImplyLeading: false,
             titleSpacing: AppTheme.spaceSm,
             title: TextButton(
-              onPressed: isSubmitting ? null : () => Navigator.pop(context),
+              onPressed: isSubmitting ? null : _cancelEdit,
               child: const Text('Cancelar'),
             ),
           ),
@@ -1125,7 +1371,7 @@ class _EditMilestoneViewState extends State<_EditMilestoneView> {
                       textCapitalization: TextCapitalization.sentences,
                       textInputAction: TextInputAction.next,
                       style: AppTheme.milestoneTitle,
-                      decoration: _plainFieldDecoration('Título (opcional)'),
+                      decoration: _plainFieldDecoration('Título'),
                     ),
                     const SizedBox(height: AppTheme.spaceMd),
                     TextField(
@@ -1163,14 +1409,12 @@ class _EditMilestoneViewState extends State<_EditMilestoneView> {
                     ),
                     const SizedBox(height: AppTheme.spaceLg),
                     MilestoneVoiceSection(
+                      key: _voiceKey,
                       enabled: !isSubmitting,
-                      path: _voiceCleared ? null : _voicePath,
-                      durationMs: _voiceCleared ? null : _voiceDurationMs,
-                      onChanged: (path, duration) => setState(() {
-                        _voicePath = path;
-                        _voiceDurationMs = duration;
-                        _voiceCleared = path == null;
-                      }),
+                      notes: _voiceNotes,
+                      onChanged: (notes) => setState(() => _voiceNotes = notes),
+                      onCancelRecording: () => _cancellingVoice = true,
+                      onCancelMilestone: () => unawaited(_cancelEdit()),
                     ),
                     const SizedBox(height: AppTheme.spaceLg),
                     MilestoneFormRow(
@@ -1253,6 +1497,22 @@ class _EditMilestoneViewState extends State<_EditMilestoneView> {
                         );
                       },
                     ),
+                    if (canDeleteMilestone(
+                      milestoneUserId: widget.milestone.userId,
+                      authState: context.read<AuthCubit>().state,
+                    )) ...[
+                      const SizedBox(height: AppTheme.spaceMd),
+                      TextButton(
+                        onPressed: isSubmitting ? null : _confirmDelete,
+                        child: Text(
+                          'Eliminar',
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               );
@@ -1260,6 +1520,7 @@ class _EditMilestoneViewState extends State<_EditMilestoneView> {
           ),
         );
       },
+    ),
     );
   }
 }
@@ -1283,6 +1544,106 @@ class PlacePickerResult {
   final MilestoneLocationData place;
   final int? savedLocationId;
   const PlacePickerResult({required this.place, this.savedLocationId});
+}
+
+Future<void> _openPlaceFlow({
+  required BuildContext context,
+  required MilestoneLocationData? pickedPlace,
+  required int? savedLocationId,
+  required PlaceAutocompleteService service,
+  required void Function(MilestoneLocationData place, int? savedId) onPicked,
+  required VoidCallback onCleared,
+}) async {
+  if (pickedPlace == null) {
+    final result = await showPlacePickerSheet(
+      context: context,
+      initialQuery: '',
+      service: service,
+    );
+    if (result != null) onPicked(result.place, result.savedLocationId);
+    return;
+  }
+
+  final action = await showMilestonePlacePreviewSheet(
+    context: context,
+    place: pickedPlace,
+    canSaveToMySites: savedLocationId == null,
+  );
+  if (!context.mounted || action == null) return;
+  if (action == PlacePreviewAction.clear) {
+    onCleared();
+    return;
+  }
+  if (action == PlacePreviewAction.saveToMySites) {
+    final savedId = await saveMilestonePlaceToMySites(context, pickedPlace);
+    if (savedId != null) onPicked(pickedPlace, savedId);
+    return;
+  }
+  final result = await showPlacePickerSheet(
+    context: context,
+    initialQuery: pickedPlace.name.trim(),
+    service: service,
+  );
+  if (result != null) onPicked(result.place, result.savedLocationId);
+}
+
+Future<int?> saveMilestonePlaceToMySites(
+  BuildContext context,
+  MilestoneLocationData picked,
+) async {
+  final friendly = await showPersonNameAlertDialog(
+    context: context,
+    title: 'Nombre del lugar',
+    initialValue: picked.name,
+    hintText: 'Nombre amigable',
+    submitLabel: 'Guardar',
+    textCapitalization: TextCapitalization.sentences,
+    useRootNavigator: true,
+  );
+  final name = (friendly ?? '').trim();
+  if (name.isEmpty) return null;
+  try {
+    final ds = sl<IsarSavedLocationDataSource>();
+    final saved = await ds.upsert(
+      SavedLocationCollection()
+        ..name = name
+        ..address = picked.name.trim().isEmpty ? null : picked.name.trim()
+        ..city = (picked.city ?? '').trim().isEmpty ? null : picked.city!.trim()
+        ..country =
+            (picked.country ?? '').trim().isEmpty ? null : picked.country!.trim()
+        ..latitude = picked.latitude
+        ..longitude = picked.longitude,
+    );
+    scheduleCloudDataSync();
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('«$name» guardado en Mis sitios'),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    }
+    return saved.isarId;
+  } on DuplicateSavedLocationNameException catch (e) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.toString()),
+          backgroundColor: Colors.red.shade700,
+        ),
+      );
+    }
+  } catch (e) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('No se pudo guardar el sitio: $e'),
+          backgroundColor: Colors.red.shade700,
+        ),
+      );
+    }
+  }
+  return null;
 }
 
 Future<PlacePickerResult?> showPlacePickerSheet({
@@ -1328,125 +1689,7 @@ class _PlacePickerSheetState extends State<_PlacePickerSheet> {
   String? _error;
   int _reqId = 0;
   String _lastQuery = '';
-  bool _saveToMyPlaces = false;
-  MilestoneLocationData? _selected;
-  int? _selectedSavedLocationId;
   bool _savedExpanded = false;
-  String? _geocodeAddressForSave;
-
-  Future<int?> _maybePersistToMyPlaces(
-    MilestoneLocationData picked, {
-    int? existingIsarId,
-    String? geocodeAddress,
-  }) async {
-    if (!_saveToMyPlaces) return null;
-    final name = picked.name.trim();
-    if (name.isEmpty) return null;
-    try {
-      final ds = sl<IsarSavedLocationDataSource>();
-      SavedLocationCollection? existing;
-      if (existingIsarId != null) {
-        existing = await ds.fetchById(existingIsarId);
-      }
-      final c = SavedLocationCollection()
-        ..name = name
-        ..address = (geocodeAddress ?? '').trim().isEmpty
-            ? null
-            : geocodeAddress!.trim()
-        ..city = (picked.city ?? '').trim().isEmpty ? null : picked.city!.trim()
-        ..country = (picked.country ?? '').trim().isEmpty
-            ? null
-            : picked.country!.trim()
-        ..latitude = picked.latitude
-        ..longitude = picked.longitude;
-      if (existing != null) {
-        c
-          ..isarId = existing.isarId
-          ..clientId = existing.clientId;
-      }
-      final saved = await ds.upsert(c);
-      scheduleCloudDataSync();
-      await _loadSaved();
-      return saved.isarId;
-    } on DuplicateSavedLocationNameException catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(e.toString()),
-            backgroundColor: Colors.red.shade700,
-          ),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('No se pudo guardar el lugar: $e'),
-            backgroundColor: Colors.red.shade700,
-          ),
-        );
-      }
-    }
-    return null;
-  }
-
-  Future<MilestoneLocationData?> _promptFriendlyPlaceName(
-    MilestoneLocationData picked,
-  ) async {
-    if (!_saveToMyPlaces) return picked;
-    _geocodeAddressForSave = picked.name.trim();
-    final friendly = await showPersonNameAlertDialog(
-      context: context,
-      title: 'Nombre del lugar',
-      initialValue: picked.name,
-      hintText: 'Nombre amigable',
-      submitLabel: 'Guardar',
-      textCapitalization: TextCapitalization.sentences,
-      useRootNavigator: true,
-    );
-    final name = (friendly ?? '').trim();
-    if (name.isEmpty) return picked;
-    return MilestoneLocationData(
-      name: name,
-      city: picked.city,
-      country: picked.country,
-      latitude: picked.latitude,
-      longitude: picked.longitude,
-    );
-  }
-
-  /// Guarda en «Mis lugares» si la estrella está activa y hay selección.
-  Future<void> _persistSelectionIfSaving() async {
-    if (!_saveToMyPlaces) return;
-    final base = _selected;
-    if (base == null) return;
-
-    final named = await _promptFriendlyPlaceName(base);
-    if (!mounted || named == null) return;
-
-    final savedId = await _maybePersistToMyPlaces(
-      named,
-      existingIsarId: _selectedSavedLocationId,
-      geocodeAddress: _geocodeAddressForSave,
-    );
-    if (!mounted) return;
-
-    setState(() {
-      _selected = named;
-      if (savedId != null) _selectedSavedLocationId = savedId;
-      _savedExpanded = true;
-      _ctrl.text = named.name;
-      _ctrl.selection = TextSelection.collapsed(offset: _ctrl.text.length);
-    });
-    if (savedId != null && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('«${named.name}» guardado en Mis lugares'),
-          duration: const Duration(seconds: 2),
-        ),
-      );
-    }
-  }
 
   @override
   void initState() {
@@ -1504,25 +1747,14 @@ class _PlacePickerSheetState extends State<_PlacePickerSheet> {
     MilestoneLocationData picked, {
     int? savedLocationId,
   }) async {
-    var place = picked;
+    final place = picked;
     if (place.name.trim().isEmpty) return;
-    if (_saveToMyPlaces) {
-      final named = await _promptFriendlyPlaceName(place);
-      if (!mounted) return;
-      place = named ?? place;
-    }
-
-    final savedId = await _maybePersistToMyPlaces(
-      place,
-      existingIsarId: savedLocationId,
-      geocodeAddress: _geocodeAddressForSave,
-    );
     if (!mounted) return;
     Navigator.pop(
       context,
       PlacePickerResult(
         place: place,
-        savedLocationId: savedLocationId ?? savedId,
+        savedLocationId: savedLocationId,
       ),
     );
   }
@@ -1644,12 +1876,19 @@ class _PlacePickerSheetState extends State<_PlacePickerSheet> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Text(
-              '¿Dónde fue?',
-              style: AppTheme.milestoneTitle,
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '¿Dónde fue?',
+                  style: AppTheme.milestoneTitle,
+                ),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Cancelar'),
+              ),
+            ],
           ),
           const SizedBox(height: 8),
           Row(
@@ -1701,15 +1940,6 @@ class _PlacePickerSheetState extends State<_PlacePickerSheet> {
                 icon: const Icon(Icons.my_location, size: 18),
                 label: const Text('Usar ubicación actual'),
               ),
-              TextButton.icon(
-                onPressed: () async {
-                  final enabling = !_saveToMyPlaces;
-                  setState(() => _saveToMyPlaces = enabling);
-                  if (enabling) await _persistSelectionIfSaving();
-                },
-                icon: Icon(_saveToMyPlaces ? Icons.star : Icons.star_border),
-                label: const Text('Guardar en Mis lugares'),
-              ),
             ],
           ),
           if (q.isNotEmpty)
@@ -1746,7 +1976,7 @@ class _PlacePickerSheetState extends State<_PlacePickerSheet> {
                           children: [
                             Expanded(
                               child: Text(
-                                'MIS LUGARES GUARDADOS',
+                                'MIS SITIOS GUARDADOS',
                                 style: theme.textTheme.labelSmall?.copyWith(
                                   color: AppTheme.navy.withValues(alpha: 0.45),
                                   fontWeight: FontWeight.w800,

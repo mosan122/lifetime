@@ -1,6 +1,8 @@
 import 'package:equatable/equatable.dart';
 import 'media_item.dart';
 import 'media_asset_entity.dart';
+import 'milestone_contour.dart';
+import 'milestone_voice_note.dart';
 
 class Milestone extends Equatable {
   final String id;
@@ -16,10 +18,14 @@ class Milestone extends Equatable {
   final List<MediaItem> mediaItems;
   /// Índice en [mediaItems] del medio que se muestra en el timeline y en el encabezado del detalle.
   final int galleryCoverIndex;
-  /// Ruta local de la nota de voz. Independiente de [mediaItems].
+  /// Ruta local de la primera nota de voz. Independiente de [mediaItems].
   final String? voiceNotePath;
-  /// Duración de la nota de voz en milisegundos.
+  /// Duración de la primera nota de voz en milisegundos.
   final int? voiceNoteDurationMs;
+  /// Notas de voz. Si está vacía, [voiceNotePath] sigue siendo la nota antigua.
+  final List<MilestoneVoiceNote> voiceNotes;
+  /// Contorno simplificado de la zona, para la hoja sin red.
+  final MilestoneContour? contour;
   final DateTime eventDate;
   /// `day` o `year`. `year` se muestra como «Hacia 2012» y se guarda el 1 de enero.
   final String datePrecision;
@@ -55,6 +61,8 @@ class Milestone extends Equatable {
     this.galleryCoverIndex = 0,
     this.voiceNotePath,
     this.voiceNoteDurationMs,
+    this.voiceNotes = const [],
+    this.contour,
     required this.eventDate,
     this.datePrecision = 'day',
     this.savedLocationId,
@@ -92,6 +100,8 @@ class Milestone extends Equatable {
         galleryCoverIndex,
         voiceNotePath,
         voiceNoteDurationMs,
+        voiceNotes,
+        contour,
         eventDate,
         datePrecision,
         savedLocationId,

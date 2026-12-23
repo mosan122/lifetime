@@ -148,11 +148,15 @@ class _AuthenticatedTimelineView extends StatelessWidget {
         tooltip: 'Nuevo hito',
         onPressed: () async {
           final cubit = context.read<MilestoneTimelineCubit>();
-          final didCreate = await Navigator.push<bool>(
+          final didCreate = await Navigator.push<Object?>(
             context,
-            MaterialPageRoute(builder: (_) => const AddMilestonePage()),
+            MaterialPageRoute(
+              builder: (_) => AddMilestonePage(
+                onLocalMilestoneChanged: cubit.loadTimeline,
+              ),
+            ),
           );
-          if (didCreate == true) {
+          if (didCreate != null) {
             cubit.loadTimeline();
           }
         },
@@ -205,10 +209,15 @@ class _MilestoneList extends StatefulWidget {
   State<_MilestoneList> createState() => _MilestoneListState();
 }
 
+/// El año sticky solo se pinta cuando el marcador de la lista ya salió por arriba.
+bool timelineShowsStickyYear(double? inListYearDy) =>
+    inListYearDy != null && inListYearDy < 0;
+
 class _MilestoneListState extends State<_MilestoneList> {
   final ScrollController _scrollController = ScrollController();
   final Map<int, GlobalKey> _yearAnchorKeys = {};
   int? _stickyYear;
+  bool _showStickyYear = false;
 
   GlobalKey _keyForYear(int year) =>
       _yearAnchorKeys.putIfAbsent(year, GlobalKey.new);
@@ -244,7 +253,8 @@ class _MilestoneListState extends State<_MilestoneList> {
   double? _yearSectionDy(int year) {
     final ctx = _yearAnchorKeys[year]?.currentContext;
     if (ctx == null) return null;
-    final box = ctx.findRenderObject() as RenderBox?;
+    final render = ctx.findRenderObject();
+    final box = render is RenderBox ? render : null;
     if (box == null || !box.hasSize) return null;
     final viewportCtx = _scrollController.position.context.storageContext;
     final viewportBox = viewportCtx.findRenderObject() as RenderBox?;
@@ -271,8 +281,12 @@ class _MilestoneListState extends State<_MilestoneList> {
       }
     }
 
-    if (_stickyYear != activeYear) {
-      setState(() => _stickyYear = activeYear);
+    final showSticky = timelineShowsStickyYear(_yearSectionDy(activeYear));
+    if (_stickyYear != activeYear || _showStickyYear != showSticky) {
+      setState(() {
+        _stickyYear = activeYear;
+        _showStickyYear = showSticky;
+      });
     }
   }
 
@@ -301,8 +315,8 @@ class _MilestoneListState extends State<_MilestoneList> {
                 const SliverToBoxAdapter(child: SizedBox(height: 20)),
                 for (final (year, items) in grouped) ...[
                   SliverToBoxAdapter(
-                    key: _keyForYear(year),
                     child: Padding(
+                      key: _keyForYear(year),
                       padding: const EdgeInsets.symmetric(
                         horizontal: AppTheme.spaceMd,
                       ),
@@ -333,12 +347,13 @@ class _MilestoneListState extends State<_MilestoneList> {
                 const SliverToBoxAdapter(child: SizedBox(height: 8)),
               ],
             ),
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              child: _TimelineYearHeader(year: stickyYear, theme: theme),
-            ),
+            if (_showStickyYear)
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: _TimelineYearHeader(year: stickyYear, theme: theme),
+              ),
           ],
         );
       },

@@ -59,8 +59,8 @@ void main() {
     expect(m.isPublic, isFalse);
   });
 
-  test('props list contains all 26 fields', () {
-    expect(makeMilestone().props, hasLength(26));
+  test('props list contains all 28 fields', () {
+    expect(makeMilestone().props, hasLength(28));
   });
 
   test('voice note fields default to null', () {

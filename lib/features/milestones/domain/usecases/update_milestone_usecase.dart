@@ -6,6 +6,8 @@ import '../../../../core/failures/failure.dart';
 import '../../../../core/usecases/usecase.dart';
 import '../../../../domain/entities/media_item.dart';
 import '../../../../domain/entities/milestone.dart';
+import '../../../../domain/entities/milestone_contour.dart';
+import '../../../../domain/entities/milestone_voice_note.dart';
 import '../../../../domain/repositories/milestone_repository.dart';
 
 class UpdateMilestoneUseCase implements UseCase<Milestone, UpdateMilestoneParams> {
@@ -36,6 +38,11 @@ class UpdateMilestoneUseCase implements UseCase<Milestone, UpdateMilestoneParams
       voiceNotePath: params.voiceNotePath,
       voiceNoteDurationMs: params.voiceNoteDurationMs,
       clearVoiceNote: params.clearVoiceNote,
+      voiceNotes: params.voiceNotes,
+      contour: params.contour,
+      clearContour: params.clearContour,
+      clearLocation: params.clearLocation,
+      clearCoordinates: params.clearCoordinates,
       datePrecision: params.datePrecision,
     );
   }
@@ -62,6 +69,11 @@ class UpdateMilestoneParams extends Equatable {
   final String? voiceNotePath;
   final int? voiceNoteDurationMs;
   final bool clearVoiceNote;
+  final List<MilestoneVoiceNote>? voiceNotes;
+  final MilestoneContour? contour;
+  final bool clearContour;
+  final bool clearLocation;
+  final bool clearCoordinates;
   final String? datePrecision;
 
   const UpdateMilestoneParams({
@@ -85,6 +97,11 @@ class UpdateMilestoneParams extends Equatable {
     this.voiceNotePath,
     this.voiceNoteDurationMs,
     this.clearVoiceNote = false,
+    this.voiceNotes,
+    this.contour,
+    this.clearContour = false,
+    this.clearLocation = false,
+    this.clearCoordinates = false,
     this.datePrecision,
   });
 
@@ -98,6 +115,11 @@ class UpdateMilestoneParams extends Equatable {
         voiceNotePath,
         voiceNoteDurationMs,
         clearVoiceNote,
+        voiceNotes,
+        contour,
+        clearContour,
+        clearLocation,
+        clearCoordinates,
         datePrecision,
       ];
 }

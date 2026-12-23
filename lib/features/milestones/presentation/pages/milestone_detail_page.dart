@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:chewie/chewie.dart';
@@ -9,15 +10,18 @@ import 'package:share_plus/share_plus.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../../../core/notifiers/people_faces_revision_notifier.dart';
+import '../../../../core/services/place_autocomplete_service.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/milestone_display_helpers.dart';
-import '../../../../core/utils/milestone_ownership.dart';
 import '../../../../domain/entities/media_item.dart';
 import '../../../../domain/entities/milestone.dart';
+import '../../../../domain/entities/milestone_contour.dart';
+import '../../../../domain/entities/milestone_voice_note.dart';
+import '../../../../domain/repositories/milestone_repository.dart';
 import '../../../../injection_container.dart';
 import '../../../auth/presentation/bloc/auth_cubit.dart';
+import '../../data/datasources/isar_category_datasource.dart';
 import '../../data/datasources/isar_person_datasource.dart';
-import '../bloc/delete_milestone_cubit.dart';
 import '../widgets/drive_thumbnail.dart';
 import '../widgets/local_media_thumb.dart';
 import '../widgets/person_avatar_badge.dart';
@@ -25,10 +29,29 @@ import '../widgets/app_bar_cloud_sync_indicator.dart';
 import '../widgets/milestone_sync_badge.dart';
 import '../widgets/location_map_modal.dart';
 import '../widgets/milestone_category_chip.dart';
+import '../widgets/milestone_contour_view.dart';
 import '../widgets/milestone_voice_section.dart';
 import '../../../settings/presentation/widgets/person_detail_sheet.dart';
 import 'add_milestone_page.dart';
 import '../../data/models/local/person_collection.dart';
+
+/// Un hito con punto y sin anillo pide el contorno al abrir la hoja.
+bool milestoneNeedsContourFetch(Milestone milestone) {
+  if (milestone.latitude == null || milestone.longitude == null) return false;
+  return milestone.contour == null;
+}
+
+/// Un fetch fallido deja el contorno como estaba: la hoja se muestra igual.
+MilestoneContour? contourAfterFetchFailure(MilestoneContour? fetched) => fetched;
+
+bool _hasAuthCubit(BuildContext context) {
+  try {
+    context.read<AuthCubit>();
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
 
 /// Galería en el cuerpo (tras Personas): hasta 30 celdas; la última puede ser +X.
 const int _kBodyGalleryMaxCells = 30;
@@ -38,15 +61,6 @@ int milestoneClampedGalleryCoverIndex(Milestone m) {
   final n = m.mediaItems.length;
   if (n <= 0) return 0;
   return m.galleryCoverIndex.clamp(0, n - 1);
-}
-
-double _detailAppBarExpandedHeight({
-  required bool hasMediaItems,
-  required bool hasDriveHeaderImage,
-}) {
-  if (hasMediaItems) return 208;
-  if (hasDriveHeaderImage) return 300;
-  return 180;
 }
 
 Future<void> _openMilestoneMediaGallery(
@@ -75,12 +89,15 @@ class MilestoneDetailPage extends StatelessWidget {
   final Milestone milestone;
   final String? accessToken;
   final VoidCallback? onLocalMilestoneChanged;
+  /// Tras guardar o editar, el cierre devuelve este valor para recargar la bitácora.
+  final Object? popResult;
 
   const MilestoneDetailPage({
     super.key,
     required this.milestone,
     this.accessToken,
     this.onLocalMilestoneChanged,
+    this.popResult,
   });
 
   /// Stable Hero tag shared between source card and this page.
@@ -125,13 +142,11 @@ class MilestoneDetailPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BlocProvider(
-      create: (_) => sl<DeleteMilestoneCubit>(),
-      child: _DetailScaffold(
-        initialMilestone: milestone,
-        accessToken: accessToken,
-        onLocalMilestoneChanged: onLocalMilestoneChanged,
-      ),
+    return _DetailScaffold(
+      initialMilestone: milestone,
+      accessToken: accessToken,
+      onLocalMilestoneChanged: onLocalMilestoneChanged,
+      popResult: popResult,
     );
   }
 }
@@ -142,11 +157,13 @@ class _DetailScaffold extends StatefulWidget {
   final Milestone initialMilestone;
   final String? accessToken;
   final VoidCallback? onLocalMilestoneChanged;
+  final Object? popResult;
 
   const _DetailScaffold({
     required this.initialMilestone,
     this.accessToken,
     this.onLocalMilestoneChanged,
+    this.popResult,
   });
 
   @override
@@ -155,11 +172,62 @@ class _DetailScaffold extends StatefulWidget {
 
 class _DetailScaffoldState extends State<_DetailScaffold> {
   late Milestone _milestone;
+  var _dirty = false;
+
+  Object? get _closeResult => _dirty ? true : widget.popResult;
 
   @override
   void initState() {
     super.initState();
     _milestone = widget.initialMilestone;
+    unawaited(_reloadThenBackfill());
+  }
+
+  Future<void> _reloadThenBackfill() async {
+    try {
+      if (sl.isRegistered<MilestoneRepository>()) {
+        final result =
+            await sl<MilestoneRepository>().getMilestoneById(_milestone.id);
+        if (!mounted) return;
+        result.fold((_) {}, (fresh) {
+          setState(() => _milestone = fresh);
+        });
+      }
+    } catch (_) {}
+    await _backfillContour();
+  }
+
+  Future<void> _backfillContour() async {
+    if (!milestoneNeedsContourFetch(_milestone)) return;
+    final lat = _milestone.latitude;
+    final lon = _milestone.longitude;
+    if (lat == null || lon == null) return;
+    MilestoneContour? fetched;
+    try {
+      fetched = await PlaceAutocompleteService().fetchContour(
+        latitude: lat,
+        longitude: lon,
+      );
+    } catch (_) {
+      fetched = null;
+    }
+    final contour = contourAfterFetchFailure(fetched);
+    if (contour == null || !mounted) return;
+    try {
+      if (!sl.isRegistered<MilestoneRepository>()) return;
+      final result = await sl<MilestoneRepository>().updateMilestoneContour(
+        id: _milestone.id,
+        contour: contour,
+      );
+      if (!mounted) return;
+      result.fold((_) {}, (updated) {
+        setState(() {
+          _milestone = updated;
+          _dirty = true;
+        });
+        widget.onLocalMilestoneChanged?.call();
+      });
+    } catch (_) {}
   }
 
   @override
@@ -170,224 +238,190 @@ class _DetailScaffoldState extends State<_DetailScaffold> {
     }
   }
 
-  bool get _hasDriveHeaderImage =>
-      _milestone.driveFileId != null && widget.accessToken != null;
-
   @override
   Widget build(BuildContext context) {
-    return BlocListener<DeleteMilestoneCubit, DeleteMilestoneState>(
-      listener: (context, state) {
-        if (state is DeleteMilestoneSuccess) {
-          Navigator.pop(context, 'deleted');
-        }
-        if (state is DeleteMilestoneError) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(state.message),
-              backgroundColor: Colors.red.shade700,
-            ),
-          );
-        }
-      },
-      child: Scaffold(
-        backgroundColor: AppTheme.cream,
-        body: CustomScrollView(
-          physics: const BouncingScrollPhysics(),
-          slivers: [
-            _buildAppBar(context),
-            SliverToBoxAdapter(child: _buildBody(context)),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildAppBar(BuildContext context) {
-    final authState = context.read<AuthCubit>().state;
-    final isOwner = canDeleteMilestone(
-      milestoneUserId: _milestone.userId,
-      authState: authState,
-    );
-    final isDeleting =
-        context.watch<DeleteMilestoneCubit>().state is DeleteMilestoneDeleting;
-
-    final hasMediaItems = _milestone.mediaItems.isNotEmpty;
-    final expandedHeight = _detailAppBarExpandedHeight(
-      hasMediaItems: hasMediaItems,
-      hasDriveHeaderImage: _hasDriveHeaderImage,
-    );
-
-    return SliverAppBar(
-      expandedHeight: expandedHeight,
-      pinned: true,
-      stretch: true,
-      backgroundColor: AppTheme.navy,
-      automaticallyImplyLeading: false,
-      leading: _CircleButton(
-        icon: Icons.arrow_back,
-        tooltip: 'Volver',
-        onPressed: () => Navigator.pop(context),
-      ),
-      actions: [
-        const AppBarCloudSyncIndicator(iconColor: Colors.white),
-        _CircleButton(
-          icon: Icons.edit,
-          tooltip: 'Editar',
-          onPressed: isDeleting
-              ? () {}
-              : () async {
-                  final result = await Navigator.push<bool>(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => AddMilestonePage(initial: _milestone),
-                    ),
-                  );
-                  if (result == true && context.mounted) {
-                    Navigator.pop(context, 'edited');
-                  }
-                },
-        ),
-        if (isOwner)
-          _CircleButton(
-            icon: Icons.delete_outline,
-            tooltip: 'Borrar',
-            onPressed: isDeleting ? () {} : () => _confirmDelete(context),
-          ),
-        _CircleButton(
-          icon: Icons.share_outlined,
-          tooltip: 'Compartir',
-          onPressed: () => SharePlus.instance.share(
-            ShareParams(
-              text: MilestoneDetailPage.formatForSharing(_milestone),
-              subject: _milestone.title,
-            ),
-          ),
-        ),
-        const SizedBox(width: AppTheme.spaceSm),
-      ],
-      flexibleSpace: FlexibleSpaceBar(
-        collapseMode: CollapseMode.parallax,
-        background: hasMediaItems
-            ? _FirstLocalMediaHeader(
-                milestone: _milestone,
-                onOpen: () {
-                  final cover = milestoneClampedGalleryCoverIndex(_milestone);
-                  _openMilestoneMediaGallery(
-                    context,
-                    milestoneId: _milestone.id,
-                    items: _milestone.mediaItems,
-                    initialIndex: cover,
-                    galleryCoverIndex: cover,
-                  );
-                },
-              )
-            : _hasDriveHeaderImage
-                ? Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      Hero(
-                        tag: MilestoneDetailPage.heroTag(_milestone.id),
-                        child: DriveThumbnail(
-                          fileId: _milestone.driveFileId!,
-                          accessToken: widget.accessToken!,
-                        ),
-                      ),
-                      const _GradientScrim(),
-                    ],
-                  )
-                : const _NoImageHeader(),
-      ),
-    );
-  }
-
-  Future<void> _confirmDelete(BuildContext context) async {
-    final cubit = context.read<DeleteMilestoneCubit>();
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogCtx) => AlertDialog(
-        backgroundColor: AppTheme.cream,
-        title: const Text('Borrar hito'),
-        content: const Text(
-          '¿Seguro? Esta acción no se puede deshacer.',
+    return Scaffold(
+      backgroundColor: AppTheme.paper,
+      appBar: AppBar(
+        backgroundColor: AppTheme.paper,
+        foregroundColor: AppTheme.ink,
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          tooltip: 'Volver',
+          onPressed: () => Navigator.pop(context, _closeResult),
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogCtx, false),
-            child: Text(
-              'Cancelar',
-              style: TextStyle(color: Colors.grey.shade600),
-            ),
+          const AppBarCloudSyncIndicator(iconColor: AppTheme.ink),
+          IconButton(
+            icon: const Icon(Icons.edit_outlined),
+            tooltip: 'Editar',
+            onPressed: () async {
+              final result = await Navigator.push<Object?>(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => AddMilestonePage(
+                    initial: _milestone,
+                    accessToken: widget.accessToken,
+                  ),
+                ),
+              );
+              if (!context.mounted) return;
+              if (result == 'deleted') {
+                widget.onLocalMilestoneChanged?.call();
+                Navigator.pop(context, 'deleted');
+                return;
+              }
+              if (result is Milestone) {
+                setState(() {
+                  _milestone = result;
+                  _dirty = true;
+                });
+                widget.onLocalMilestoneChanged?.call();
+              }
+            },
           ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialogCtx, true),
-            child: Text(
-              'Borrar',
-              style: TextStyle(
-                color: Theme.of(dialogCtx).colorScheme.error,
-                fontWeight: FontWeight.w600,
+          IconButton(
+            icon: const Icon(Icons.share_outlined),
+            tooltip: 'Compartir',
+            onPressed: () => SharePlus.instance.share(
+              ShareParams(
+                text: MilestoneDetailPage.formatForSharing(_milestone),
+                subject: _milestone.title,
               ),
             ),
           ),
         ],
       ),
+      body: ListView(
+        physics: const BouncingScrollPhysics(),
+        children: [
+          MilestoneDiaryBody(
+            milestone: _milestone,
+            accessToken: widget.accessToken,
+          ),
+        ],
+      ),
     );
-    if (confirmed == true) {
-      cubit.delete(_milestone.id, accessToken: widget.accessToken);
-    }
   }
+}
 
-  Widget _buildBody(BuildContext context) {
-    final theme = Theme.of(context);
+/// Hoja de diario: fecha, título, relato, medios, voces, personas y zona.
+class MilestoneDiaryBody extends StatelessWidget {
+  const MilestoneDiaryBody({
+    super.key,
+    required this.milestone,
+    this.accessToken,
+  });
+
+  final Milestone milestone;
+  final String? accessToken;
+
+  @override
+  Widget build(BuildContext context) {
     final formatted = formatMilestoneDateLabel(
-      _milestone.eventDate,
-      _milestone.datePrecision,
+      milestone.eventDate,
+      milestone.datePrecision,
     );
-    final title = _milestone.title.trim();
+    final title = milestone.title.trim();
+    final voices = resolveMilestoneVoiceNotes(
+      voiceNotes: milestone.voiceNotes,
+      voiceNotePath: milestone.voiceNotePath,
+      voiceNoteDurationMs: milestone.voiceNoteDurationMs,
+    );
+    final location = (milestone.locationName ?? '').trim();
+    final contour = milestone.contour;
+    final showContour = contour != null && contour.hasRing;
+    final hasDrive = milestone.mediaItems.isEmpty &&
+        milestone.driveFileId != null &&
+        accessToken != null;
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(28, 28, 28, 48),
+      padding: const EdgeInsets.fromLTRB(28, 12, 28, 48),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          Text(formatted, style: AppTheme.uiSecondary),
+          const SizedBox(height: 10),
           Row(
             children: [
-              MilestoneCategoryChip(categoryId: _milestone.categoryId),
+              if (sl.isRegistered<IsarCategoryDataSource>())
+                MilestoneCategoryChip(categoryId: milestone.categoryId),
               const SizedBox(width: 6),
-              MilestoneSyncBadge(milestone: _milestone),
-              const Spacer(),
-              Flexible(
-                child: Text(
-                  formatted,
-                  style: theme.textTheme.bodySmall,
-                  textAlign: TextAlign.end,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
+              if (_hasAuthCubit(context))
+                MilestoneSyncBadge(milestone: milestone),
             ],
           ),
-          if (_milestone.locationName != null) ...[
-            const SizedBox(height: 8),
-            _MilestoneLocationRow(milestone: _milestone),
-          ],
           const SizedBox(height: 16),
-          if (title.isNotEmpty)
-            Text(
-              title,
-              style: theme.textTheme.headlineLarge,
-            ),
-          const SizedBox(height: 24),
-          const Divider(),
-          const SizedBox(height: 24),
-          _Narrative(description: _milestone.description),
-          if ((_milestone.voiceNotePath ?? '').trim().isNotEmpty) ...[
-            const SizedBox(height: 18),
-            MilestoneVoicePlayback(
-              path: _milestone.voiceNotePath!.trim(),
-              durationMs: _milestone.voiceNoteDurationMs,
+          if (title.isNotEmpty) Text(title, style: AppTheme.milestoneTitle),
+          const SizedBox(height: 20),
+          _Narrative(description: milestone.description),
+          if (milestone.mediaItems.isNotEmpty) ...[
+            const SizedBox(height: 24),
+            _DiaryMediaGallery(milestone: milestone),
+          ] else if (hasDrive) ...[
+            const SizedBox(height: 24),
+            AspectRatio(
+              aspectRatio: 4 / 3,
+              child: DriveThumbnail(
+                fileId: milestone.driveFileId!,
+                accessToken: accessToken!,
+              ),
             ),
           ],
-          const SizedBox(height: 18),
-          _SemanticChips(milestone: _milestone),
+          if (voices.isNotEmpty) ...[
+            const SizedBox(height: 20),
+            for (final note in voices) ...[
+              MilestoneVoicePlayback(
+                path: note.path,
+                durationMs: note.durationMs,
+              ),
+              const SizedBox(height: 8),
+            ],
+          ],
+          if (milestone.participantIds.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            _PeopleFacesRow(
+              participantIds: milestone.participantIds,
+              protagonistIds: milestone.protagonistIds,
+            ),
+          ],
+          if (showContour || location.isNotEmpty) ...[
+            const SizedBox(height: 24),
+            if (showContour)
+              Container(
+                height: 188,
+                width: double.infinity,
+                decoration: BoxDecoration(
+                  color: AppTheme.paper,
+                  border: Border.all(
+                    color: AppTheme.ink.withValues(alpha: 0.35),
+                  ),
+                ),
+                child: MilestoneContourView(contour: contour),
+              ),
+            if (showContour)
+              const Padding(
+                padding: EdgeInsets.only(top: 4),
+                child: Text(
+                  '© OpenStreetMap',
+                  style: TextStyle(fontSize: 11, color: Colors.black54),
+                ),
+              ),
+            if (location.isNotEmpty) ...[
+              if (showContour) const SizedBox(height: 8),
+              _MilestoneLocationRow(milestone: milestone),
+            ],
+          ],
+          if (milestone.tags.isNotEmpty) ...[
+            const SizedBox(height: 20),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children:
+                  milestone.tags.map((t) => _Chip(label: '#$t')).toList(),
+            ),
+          ],
         ],
       ),
     );
@@ -556,51 +590,6 @@ class _Narrative extends StatelessWidget {
   }
 }
 
-// ── Semantic chips ────────────────────────────────────────────────────────────
-
-class _SemanticChips extends StatelessWidget {
-  final Milestone milestone;
-
-  const _SemanticChips({required this.milestone});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final participantIds = milestone.participantIds;
-    final protagonistIds = milestone.protagonistIds;
-    final tags = milestone.tags;
-    final mediaItems = milestone.mediaItems;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (participantIds.isNotEmpty) ...[
-          Text('Personas', style: theme.textTheme.labelLarge),
-          const SizedBox(height: 8),
-          _PeopleFacesRow(
-            participantIds: participantIds,
-            protagonistIds: protagonistIds,
-          ),
-          const SizedBox(height: 16),
-        ],
-        if (mediaItems.length > 1) ...[
-          _BodyMediaGallery(milestone: milestone),
-          const SizedBox(height: 16),
-        ],
-        if (tags.isNotEmpty) ...[
-          Text('Tags', style: theme.textTheme.labelLarge),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            children: tags.map((t) => _Chip(label: '#$t')).toList(),
-          ),
-        ],
-      ],
-    );
-  }
-}
-
 class _PeopleFacesRow extends StatelessWidget {
   final List<String> participantIds;
   final List<String> protagonistIds;
@@ -714,111 +703,17 @@ class _Chip extends StatelessWidget {
   }
 }
 
-// ── App-bar supporting widgets ────────────────────────────────────────────────
-
-class _CircleButton extends StatelessWidget {
-  final IconData icon;
-  final VoidCallback onPressed;
-  final String tooltip;
-  const _CircleButton({
-    required this.icon,
-    required this.onPressed,
-    required this.tooltip,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Tooltip(
-      message: tooltip,
-      child: Padding(
-        padding: const EdgeInsets.all(AppTheme.spaceSm),
-        child: Material(
-          color: Colors.black38,
-          borderRadius: BorderRadius.circular(20),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(20),
-            onTap: onPressed,
-            child: Padding(
-              padding: const EdgeInsets.all(6),
-              child: Icon(icon, color: Colors.white, size: 22),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _GradientScrim extends StatelessWidget {
-  const _GradientScrim();
-
-  @override
-  Widget build(BuildContext context) {
-    return const DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Colors.transparent, Colors.black45],
-          stops: [0.45, 1.0],
-        ),
-      ),
-    );
-  }
-}
-
-// ── Primer medio en el app bar (Hero) + galería en el cuerpo ─────────────────
-
-class _FirstLocalMediaHeader extends StatelessWidget {
-  final Milestone milestone;
-  final VoidCallback onOpen;
-  const _FirstLocalMediaHeader({
-    required this.milestone,
-    required this.onOpen,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final items = milestone.mediaItems;
-    if (items.isEmpty) return const SizedBox.shrink();
-
-    final coverIdx = milestoneClampedGalleryCoverIndex(milestone);
-    final cover = items[coverIdx];
-    return GestureDetector(
-      onTap: onOpen,
-      child: SafeArea(
-        bottom: false,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            Hero(
-              tag: MilestoneDetailPage.heroTag(milestone.id),
-              child: LocalMediaThumb(item: cover, fit: BoxFit.cover),
-            ),
-            const Positioned.fill(
-              child: IgnorePointer(child: _GradientScrim()),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _BodyMediaGallery extends StatelessWidget {
+class _DiaryMediaGallery extends StatelessWidget {
   final Milestone milestone;
 
-  const _BodyMediaGallery({required this.milestone});
+  const _DiaryMediaGallery({required this.milestone});
 
   @override
   Widget build(BuildContext context) {
     final items = milestone.mediaItems;
     final milestoneId = milestone.id;
     final coverIdx = milestoneClampedGalleryCoverIndex(milestone);
-    final indices = <int>[
-      for (var i = 0; i < items.length; i++)
-        if (i != coverIdx) i,
-    ];
+    final indices = <int>[for (var i = 0; i < items.length; i++) i];
     if (indices.isEmpty) return const SizedBox.shrink();
     final hasOverflow = indices.length > _kBodyGalleryMaxCells;
     final itemCount = hasOverflow ? _kBodyGalleryMaxCells : indices.length;
@@ -1169,35 +1064,6 @@ class _VideoPlayerPageState extends State<_VideoPlayerPage> {
             : chewie == null
                 ? const CircularProgressIndicator(color: Colors.white70)
                 : Chewie(controller: chewie),
-      ),
-    );
-  }
-}
-
-class _NoImageHeader extends StatelessWidget {
-  const _NoImageHeader();
-
-  @override
-  Widget build(BuildContext context) {
-    return ColoredBox(
-      color: AppTheme.navy,
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.menu_book_outlined, size: 52, color: Colors.white24),
-            const SizedBox(height: 10),
-            Text(
-              'LIFETIME',
-              style: const TextStyle(
-                color: Colors.white38,
-                fontSize: 12,
-                letterSpacing: 3,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }

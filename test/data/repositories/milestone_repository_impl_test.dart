@@ -1,6 +1,9 @@
 // test/data/repositories/milestone_repository_impl_test.dart
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:path/path.dart' as p;
 import 'package:lifetime/core/failures/failure.dart';
 import 'package:lifetime/core/services/local_media_store.dart';
 import 'package:lifetime/core/services/premium_service.dart';
@@ -13,7 +16,10 @@ import 'package:lifetime/features/milestones/data/datasources/isar_person_dataso
 import 'package:lifetime/features/milestones/data/datasources/isar_relationship_datasource.dart';
 import 'package:lifetime/features/milestones/data/datasources/isar_saved_location_datasource.dart';
 import 'package:lifetime/features/milestones/data/datasources/person_group_local_datasource.dart';
+import 'package:lifetime/domain/entities/milestone_contour.dart';
+import 'package:lifetime/domain/entities/milestone_voice_note.dart';
 import 'package:lifetime/features/milestones/data/models/local/milestone_collection.dart';
+import 'package:lifetime/features/milestones/data/models/local/voice_note_embed.dart';
 
 class MockIsarMilestoneDataSource extends Mock
     implements IsarMilestoneDataSource {}
@@ -519,6 +525,183 @@ void main() {
       expect(captured!.description, equals('Relato editado.'));
       expect(captured!.eventDate, equals(newDate));
       expect(captured!.locationName, equals('Barcelona'));
+    });
+
+    test('quitar el lugar borra nombre, coordenadas y contorno', () async {
+      stubPremium(false);
+      tCollection
+        ..locationName = 'Cabrales'
+        ..latitude = 43.3
+        ..longitude = -4.8
+        ..contourName = 'Cabrales'
+        ..contourLatitudes = [43.3, 43.31, 43.32]
+        ..contourLongitudes = [-4.8, -4.81, -4.82];
+      when(() => mockLocal.fetchById('ms-1'))
+          .thenAnswer((_) async => tCollection);
+      MilestoneCollection? captured;
+      when(() => mockLocal.upsert(any())).thenAnswer((inv) async {
+        captured = inv.positionalArguments[0] as MilestoneCollection;
+        return captured!;
+      });
+
+      final result = await repository.updateMilestone(
+        id: 'ms-1',
+        title: 'Título',
+        description: 'Sin sitio',
+        clearLocation: true,
+      );
+
+      expect(result.isRight(), isTrue);
+      expect(captured!.locationName, isNull);
+      expect(captured!.latitude, isNull);
+      expect(captured!.longitude, isNull);
+      expect(captured!.location, isNull);
+      expect(captured!.contourLatitudes, isEmpty);
+      expect(captured!.contourName, isNull);
+    });
+
+    test('un lugar solo con texto no conserva las coordenadas anteriores',
+        () async {
+      stubPremium(false);
+      tCollection
+        ..locationName = 'Cabrales'
+        ..latitude = 43.3
+        ..longitude = -4.8
+        ..contourLatitudes = [43.3, 43.31, 43.32]
+        ..contourLongitudes = [-4.8, -4.81, -4.82];
+      when(() => mockLocal.fetchById('ms-1'))
+          .thenAnswer((_) async => tCollection);
+      MilestoneCollection? captured;
+      when(() => mockLocal.upsert(any())).thenAnswer((inv) async {
+        captured = inv.positionalArguments[0] as MilestoneCollection;
+        return captured!;
+      });
+
+      await repository.updateMilestone(
+        id: 'ms-1',
+        title: 'Título',
+        description: 'Casa',
+        locationName: 'Casa de Ana',
+        clearCoordinates: true,
+      );
+
+      expect(captured!.locationName, 'Casa de Ana');
+      expect(captured!.latitude, isNull);
+      expect(captured!.longitude, isNull);
+      expect(captured!.contourLatitudes, isEmpty);
+    });
+
+    test('guardar solo el contorno no cambia título ni voces', () async {
+      stubPremium(false);
+      tCollection
+        ..title = 'Título nuevo'
+        ..voiceNotes = [
+          VoiceNoteEmbed()
+            ..path = '/media/voz.m4a'
+            ..durationMs = 1200,
+        ]
+        ..voiceNotePath = '/media/voz.m4a';
+      when(() => mockLocal.fetchById('ms-1'))
+          .thenAnswer((_) async => tCollection);
+      MilestoneCollection? captured;
+      when(() => mockLocal.upsert(any())).thenAnswer((inv) async {
+        captured = inv.positionalArguments[0] as MilestoneCollection;
+        return captured!;
+      });
+
+      final result = await repository.updateMilestoneContour(
+        id: 'ms-1',
+        contour: const MilestoneContour(
+          name: 'Cabrales',
+          ring: [
+            ContourPoint(latitude: 43.3, longitude: -4.8),
+            ContourPoint(latitude: 43.31, longitude: -4.81),
+            ContourPoint(latitude: 43.32, longitude: -4.79),
+          ],
+        ),
+      );
+
+      expect(result.isRight(), isTrue);
+      expect(captured!.title, 'Título nuevo');
+      expect(captured!.voiceNotes.single.path, '/media/voz.m4a');
+      expect(captured!.contourName, 'Cabrales');
+      expect(captured!.contourLatitudes, hasLength(3));
+    });
+
+    test('al copiar una voz se borra el original temporal', () async {
+      stubPremium(false);
+      final root = await Directory.systemTemp.createTemp('voice_store_');
+      addTearDown(() => root.delete(recursive: true));
+      final original = File(p.join(root.path, 'take.m4a'));
+      await original.writeAsBytes(const [1, 2, 3, 4]);
+      final folder = p.join(root.path, 'milestone');
+      await Directory(folder).create();
+
+      when(() => mockLocal.fetchById('ms-1'))
+          .thenAnswer((_) async => tCollection);
+      when(() => mockLocal.upsert(any())).thenAnswer((inv) async {
+        return inv.positionalArguments[0] as MilestoneCollection;
+      });
+      when(
+        () => mockLocalMedia.ensureMilestoneFolder(
+          date: any(named: 'date'),
+          milestoneId: any(named: 'milestoneId'),
+        ),
+      ).thenAnswer((_) async => folder);
+      when(
+        () => mockLocalMedia.moveFileToMilestoneFolder(
+          date: any(named: 'date'),
+          milestoneId: any(named: 'milestoneId'),
+          sourcePath: any(named: 'sourcePath'),
+        ),
+      ).thenAnswer((inv) async {
+        final src = inv.namedArguments[#sourcePath] as String;
+        final dest = p.join(folder, p.basename(src));
+        await File(src).copy(dest);
+        return dest;
+      });
+
+      final result = await repository.updateMilestone(
+        id: 'ms-1',
+        title: 'Título',
+        description: 'Con voz',
+        voiceNotes: [
+          MilestoneVoiceNote(path: original.path, durationMs: 900),
+        ],
+      );
+
+      expect(result.isRight(), isTrue);
+      expect(original.existsSync(), isFalse);
+      expect(Directory(folder).listSync().whereType<File>(), isNotEmpty);
+    });
+
+    test('si la voz no se puede copiar, el guardado falla', () async {
+      stubPremium(false);
+      final root = await Directory.systemTemp.createTemp('voice_fail_');
+      addTearDown(() => root.delete(recursive: true));
+      final original = File(p.join(root.path, 'take.m4a'));
+      await original.writeAsBytes(const [9, 9]);
+
+      when(() => mockLocal.fetchById('ms-1'))
+          .thenAnswer((_) async => tCollection);
+      when(
+        () => mockLocalMedia.ensureMilestoneFolder(
+          date: any(named: 'date'),
+          milestoneId: any(named: 'milestoneId'),
+        ),
+      ).thenAnswer((_) async => null);
+
+      final result = await repository.updateMilestone(
+        id: 'ms-1',
+        title: 'Título',
+        description: 'Con voz',
+        voiceNotes: [
+          MilestoneVoiceNote(path: original.path, durationMs: 900),
+        ],
+      );
+
+      expect(result.isLeft(), isTrue);
+      verifyNever(() => mockLocal.upsert(any()));
     });
   });
 }

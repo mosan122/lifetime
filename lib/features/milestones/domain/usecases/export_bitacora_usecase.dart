@@ -11,6 +11,7 @@ import '../../../../core/services/bitacora_zip_paths.dart';
 import '../../../../core/utils/bitacora_backup_json.dart';
 import '../../../../core/utils/missing_backup_files.dart';
 import '../../../../domain/entities/milestone.dart';
+import '../../../../domain/entities/milestone_voice_note.dart';
 import '../../../../domain/repositories/milestone_repository.dart';
 import '../../data/datasources/isar_category_datasource.dart';
 import '../../data/datasources/isar_person_datasource.dart';
@@ -206,13 +207,33 @@ class ExportBitacoraUseCase implements UseCase<ExportResult, NoParams> {
         if (raw is! Map) continue;
         final id = (raw['id'] as String?)?.trim();
         if (id == null) continue;
-        final path = (byId[id]?.voiceNotePath ?? '').trim();
-        if (path.isEmpty) continue;
-        final file = File(path);
-        if (!file.existsSync()) continue;
-        final bytes = await file.readAsBytes();
-        if (bytes.isEmpty) continue;
-        raw['voice_note_base64'] = base64Encode(bytes);
+        final milestone = byId[id];
+        if (milestone == null) continue;
+        final notes = resolveMilestoneVoiceNotes(
+          voiceNotes: milestone.voiceNotes,
+          voiceNotePath: milestone.voiceNotePath,
+          voiceNoteDurationMs: milestone.voiceNoteDurationMs,
+        );
+        if (notes.isEmpty) continue;
+        final embedded = <Map<String, dynamic>>[];
+        for (var i = 0; i < notes.length; i++) {
+          final note = notes[i];
+          final entry = <String, dynamic>{
+            'path': note.path,
+            if (note.durationMs != null) 'duration_ms': note.durationMs,
+          };
+          final file = File(note.path);
+          if (file.existsSync()) {
+            final bytes = await file.readAsBytes();
+            if (bytes.isNotEmpty) {
+              final encodedBytes = base64Encode(bytes);
+              entry['base64'] = encodedBytes;
+              if (i == 0) raw['voice_note_base64'] = encodedBytes;
+            }
+          }
+          embedded.add(entry);
+        }
+        raw['voice_notes'] = embedded;
       }
       return const JsonEncoder.withIndent('  ').convert(data);
     } catch (_) {
