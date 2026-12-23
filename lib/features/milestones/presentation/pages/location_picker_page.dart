@@ -5,9 +5,11 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../../../core/models/milestone_location_data.dart';
+import '../../../../core/services/osm_identity.dart';
 import '../../../../core/services/place_autocomplete_service.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../utils/map_location_helpers.dart';
+import '../widgets/osm_attribution.dart';
 
 class LocationPickerPage extends StatefulWidget {
   final PlaceAutocompleteService placeService;
@@ -121,14 +123,18 @@ class _LocationPickerPageState extends State<LocationPickerPage> {
             children: [
               TileLayer(
                 urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                userAgentPackageName: 'lifetime',
+                userAgentPackageName: 'com.mosansoft.lifetime',
                 tileProvider: NetworkTileProvider(
+                  headers: const {
+                    'User-Agent': kLifeTimeOsmUserAgent,
+                  },
                   cachingProvider:
                       BuiltInMapCachingProvider.getOrCreateInstance(
                     maxCacheSize: 256 * 1024 * 1024,
                   ),
                 ),
               ),
+              const OsmAttribution(),
             ],
           ),
           const IgnorePointer(

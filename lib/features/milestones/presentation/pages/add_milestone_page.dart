@@ -1454,8 +1454,6 @@ class _PlacePickerSheetState extends State<_PlacePickerSheet> {
     _ctrl = TextEditingController(text: widget.initialQuery);
     _loadSaved();
     _loadRecents();
-    _search(widget.initialQuery);
-    _ctrl.addListener(() => _search(_ctrl.text));
   }
 
   Future<void> _loadSaved() async {
@@ -1502,27 +1500,6 @@ class _PlacePickerSheetState extends State<_PlacePickerSheet> {
     super.dispose();
   }
 
-  /// Conserva coordenadas de [_selected] aunque el usuario edite el nombre en el campo.
-  MilestoneLocationData _resolvePickedForAccept(String q) {
-    final query = q.trim();
-    final base = _selected;
-    if (base != null) {
-      if (query.isEmpty) return base;
-      return MilestoneLocationData(
-        name: query,
-        city: base.city,
-        country: base.country,
-        latitude: base.latitude,
-        longitude: base.longitude,
-      );
-    }
-    if (query.isEmpty) {
-      return const MilestoneLocationData(name: '');
-    }
-    final match = _findLocationMatchForQuery(query);
-    return match ?? MilestoneLocationData(name: query);
-  }
-
   Future<void> _acceptPlace(
     MilestoneLocationData picked, {
     int? savedLocationId,
@@ -1547,15 +1524,6 @@ class _PlacePickerSheetState extends State<_PlacePickerSheet> {
         place: place,
         savedLocationId: savedLocationId ?? savedId,
       ),
-    );
-  }
-
-  Future<void> _confirmSelection() async {
-    final q = _ctrl.text.trim();
-    if (_selected == null && q.isEmpty) return;
-    await _acceptPlace(
-      _resolvePickedForAccept(q),
-      savedLocationId: _selectedSavedLocationId,
     );
   }
 
@@ -1591,56 +1559,7 @@ class _PlacePickerSheetState extends State<_PlacePickerSheet> {
     }
   }
 
-  MilestoneLocationData? _findLocationMatchForQuery(String query) {
-    final qLower = query.toLowerCase();
-    bool nameMatches(MilestoneLocationData l) =>
-        l.name.trim().toLowerCase() == qLower;
-
-    for (final s in _saved) {
-      if (nameMatches(
-        MilestoneLocationData(
-          name: s.name,
-          city: s.city,
-          country: s.country,
-          latitude: s.latitude,
-          longitude: s.longitude,
-        ),
-      )) {
-        return MilestoneLocationData(
-          name: query,
-          city: s.city,
-          country: s.country,
-          latitude: s.latitude,
-          longitude: s.longitude,
-        );
-      }
-    }
-    for (final r in _recents) {
-      if (nameMatches(r)) {
-        return MilestoneLocationData(
-          name: query,
-          city: r.city,
-          country: r.country,
-          latitude: r.latitude,
-          longitude: r.longitude,
-        );
-      }
-    }
-    for (final i in _items) {
-      if (nameMatches(i)) {
-        return MilestoneLocationData(
-          name: query,
-          city: i.city,
-          country: i.country,
-          latitude: i.latitude,
-          longitude: i.longitude,
-        );
-      }
-    }
-    return null;
-  }
-
-  void _search(String q) {
+  Future<void> _search(String q) async {
     final query = q.trim();
     _lastQuery = query;
     if (query.isEmpty) {
@@ -1652,37 +1571,40 @@ class _PlacePickerSheetState extends State<_PlacePickerSheet> {
       });
       return;
     }
+    if (query.length < 3) {
+      _reqId++;
+      setState(() {
+        _items = const [];
+        _loading = false;
+        _error = 'Escribe al menos 3 caracteres y pulsa Buscar.';
+      });
+      return;
+    }
 
-    // Debounce simple.
     final myId = ++_reqId;
     setState(() {
       _loading = true;
       _error = null;
     });
-    Future<void>.delayed(const Duration(milliseconds: 280), () async {
+    try {
+      final res = await widget.service.search(query);
       if (!mounted) return;
-      if (myId != _reqId) return; // stale
-      if (query != _lastQuery) return;
-      try {
-        final res = await widget.service.search(query);
-        if (!mounted) return;
-        if (myId != _reqId) return; // stale
-        setState(() {
-          _items = res;
-          _loading = false;
-          _error = null;
-        });
-      } catch (_) {
-        if (!mounted) return;
-        if (myId != _reqId) return; // stale
-        setState(() {
-          _items = const [];
-          _loading = false;
-          _error =
-              'No se pudo buscar lugares ahora mismo. Revisa tu conexión e inténtalo de nuevo.';
-        });
-      }
-    });
+      if (myId != _reqId) return;
+      setState(() {
+        _items = res;
+        _loading = false;
+        _error = null;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      if (myId != _reqId) return;
+      setState(() {
+        _items = const [];
+        _loading = false;
+        _error =
+            'No se pudo buscar lugares ahora mismo. Revisa tu conexión e inténtalo de nuevo.';
+      });
+    }
   }
 
   @override
@@ -1730,15 +1652,27 @@ class _PlacePickerSheetState extends State<_PlacePickerSheet> {
             ),
           ),
           const SizedBox(height: 8),
-          TextField(
-            controller: _ctrl,
-            autofocus: true,
-            textInputAction: TextInputAction.done,
-            onSubmitted: (_) => _confirmSelection(),
-            decoration: const InputDecoration(
-              hintText: 'Escribe una ciudad, lugar o dirección…',
-              prefixIcon: Icon(Icons.search),
-            ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _ctrl,
+                  autofocus: true,
+                  textInputAction: TextInputAction.search,
+                  onSubmitted: (_) => _search(_ctrl.text),
+                  decoration: const InputDecoration(
+                    hintText: 'Escribe una ciudad, lugar o dirección…',
+                    prefixIcon: Icon(Icons.search),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              TextButton(
+                onPressed: _loading ? null : () => _search(_ctrl.text),
+                child: const Text('Buscar'),
+              ),
+            ],
           ),
           const SizedBox(height: 10),
           Wrap(
@@ -2004,7 +1938,8 @@ class _PlacePickerSheetState extends State<_PlacePickerSheet> {
                           ),
                           const SizedBox(height: 12),
                           OutlinedButton.icon(
-                            onPressed: () => _search(_ctrl.text),
+                            onPressed:
+                                _loading ? null : () => _search(_ctrl.text),
                             icon: const Icon(Icons.refresh),
                             label: const Text('Reintentar'),
                             style: OutlinedButton.styleFrom(
@@ -2019,7 +1954,9 @@ class _PlacePickerSheetState extends State<_PlacePickerSheet> {
                   return Padding(
                     padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
                     child: Text(
-                      _lastQuery.isEmpty ? 'Escribe para ver sugerencias.' : 'Sin resultados.',
+                      _lastQuery.isEmpty
+                          ? 'Pulsa Buscar para consultar OpenStreetMap.'
+                          : 'Sin resultados.',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: AppTheme.navy.withValues(alpha: 0.65),
                       ),

@@ -4,6 +4,40 @@ import 'package:http/http.dart' as http;
 import 'package:osm_nominatim/osm_nominatim.dart';
 
 import '../models/milestone_location_data.dart';
+import 'osm_identity.dart';
+
+/// Espacia las peticiones a Nominatim: como máximo una por segundo en toda la app.
+class NominatimRateLimit {
+  NominatimRateLimit._();
+
+  static Future<void> _tail = Future<void>.value();
+  static DateTime? _lastStarted;
+
+  static Future<void> acquire() {
+    final previous = _tail;
+    final gate = previous.then((_) => _waitTurn());
+    _tail = gate.catchError((_) {});
+    return gate;
+  }
+
+  static Future<void> _waitTurn() async {
+    final last = _lastStarted;
+    if (last != null) {
+      final elapsed = DateTime.now().difference(last);
+      const gap = Duration(seconds: 1);
+      if (elapsed < gap) {
+        await Future<void>.delayed(gap - elapsed);
+      }
+    }
+    _lastStarted = DateTime.now();
+  }
+
+  /// Solo tests: deja el limitador como al arrancar.
+  static void resetForTest() {
+    _tail = Future<void>.value();
+    _lastStarted = null;
+  }
+}
 
 class PlaceAutocompleteService {
   final Nominatim _nominatim;
@@ -12,10 +46,9 @@ class PlaceAutocompleteService {
   PlaceAutocompleteService({
     Nominatim? nominatim,
     http.Client? httpClient,
-  }) : _nominatim = nominatim ??
+  })  : _nominatim = nominatim ??
             Nominatim(
-              // Nominatim usage policy expects a descriptive UA.
-              userAgent: 'LifeTime/1.0 (place search; contact: support@lifetime.app)',
+              userAgent: kLifeTimeOsmUserAgent,
             ),
         _http = httpClient ?? http.Client();
 
@@ -23,6 +56,7 @@ class PlaceAutocompleteService {
     final q = query.trim();
     if (q.length < 3) return const [];
 
+    await NominatimRateLimit.acquire();
     final results = await _nominatim.searchByName(
       query: q,
       limit: 6,
@@ -73,6 +107,7 @@ class PlaceAutocompleteService {
     required double longitude,
   }) async {
     try {
+      await NominatimRateLimit.acquire();
       final p = await _nominatim.reverseSearch(
         lat: latitude,
         lon: longitude,
@@ -104,13 +139,12 @@ class PlaceAutocompleteService {
         'accept-language': 'es',
       },
     );
+    await NominatimRateLimit.acquire();
     final resp = await _http.get(
       uri,
       headers: const {
-        // Force JSON where possible.
         'Accept': 'application/json',
-        // User-Agent required by Nominatim.
-        'User-Agent': 'LifeTime/1.0 (reverse geocode; contact: support@lifetime.app)',
+        'User-Agent': kLifeTimeOsmUserAgent,
       },
     );
     if (resp.statusCode < 200 || resp.statusCode >= 300) return null;
@@ -189,4 +223,3 @@ class PlaceAutocompleteService {
     );
   }
 }
-

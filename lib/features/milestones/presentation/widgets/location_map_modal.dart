@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../../../core/services/osm_identity.dart';
 import '../../../../core/theme/app_theme.dart';
+import 'osm_attribution.dart';
 
 /// Mapa modal de solo lectura centrado en unas coordenadas.
 Future<void> showLocationMapModal(
@@ -105,13 +107,17 @@ class _ReadOnlyLocationMapState extends State<_ReadOnlyLocationMap> {
           children: [
             TileLayer(
               urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-              userAgentPackageName: 'lifetime',
+              userAgentPackageName: 'com.mosansoft.lifetime',
               tileProvider: NetworkTileProvider(
+                headers: const {
+                  'User-Agent': kLifeTimeOsmUserAgent,
+                },
                 cachingProvider: BuiltInMapCachingProvider.getOrCreateInstance(
                   maxCacheSize: 256 * 1024 * 1024,
                 ),
               ),
             ),
+            const OsmAttribution(),
           ],
         ),
         const IgnorePointer(

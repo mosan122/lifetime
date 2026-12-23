@@ -12,7 +12,9 @@ import '../../../milestones/presentation/pages/location_picker_page.dart';
 import '../../../milestones/presentation/widgets/person_name_alert_dialog.dart';
 import '../../../milestones/data/datasources/isar_saved_location_datasource.dart';
 import '../../../milestones/data/models/local/saved_location_collection.dart';
+import '../../../../core/services/osm_identity.dart';
 import '../../../../core/services/place_autocomplete_service.dart';
+import '../../../milestones/presentation/widgets/osm_attribution.dart';
 import '../../../sync/schedule_cloud_sync.dart';
 import '../../../sync/data/services/sync_service.dart';
 
@@ -337,8 +339,12 @@ class _SavedLocationDetailPageState extends State<SavedLocationDetailPage> {
                                     TileLayer(
                                       urlTemplate:
                                           'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                                      userAgentPackageName: 'lifetime',
+                                      userAgentPackageName:
+                                          'com.mosansoft.lifetime',
                                       tileProvider: NetworkTileProvider(
+                                        headers: const {
+                                          'User-Agent': kLifeTimeOsmUserAgent,
+                                        },
                                         cachingProvider:
                                             BuiltInMapCachingProvider
                                                 .getOrCreateInstance(
@@ -346,6 +352,7 @@ class _SavedLocationDetailPageState extends State<SavedLocationDetailPage> {
                                         ),
                                       ),
                                     ),
+                                    const OsmAttribution(),
                                     MarkerLayer(
                                       markers: [
                                         Marker(
@@ -514,13 +521,17 @@ class _SavedLocationsMapPageState extends State<SavedLocationsMapPage> {
         children: [
           TileLayer(
             urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-            userAgentPackageName: 'lifetime',
+            userAgentPackageName: 'com.mosansoft.lifetime',
             tileProvider: NetworkTileProvider(
+              headers: const {
+                'User-Agent': kLifeTimeOsmUserAgent,
+              },
               cachingProvider: BuiltInMapCachingProvider.getOrCreateInstance(
                 maxCacheSize: 256 * 1024 * 1024,
               ),
             ),
           ),
+          const OsmAttribution(),
           MarkerLayer(
             markers: [
               for (final item in _withCoords)
