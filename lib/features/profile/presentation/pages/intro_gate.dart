@@ -6,12 +6,16 @@ import '../../../../core/theme/app_theme.dart';
 
 const kIntroSeenKey = 'intro_estela_seen';
 const kIntroAsset = 'assets/intro/estela.mp4';
+const kIntroStillAsset = 'assets/intro/estela_final.png';
+
+typedef IntroVideoOpener = Future<VideoPlayerController> Function();
 
 /// Muestra la estela solo en el primer arranque. Sin sonido. Se puede saltar.
 class IntroGate extends StatefulWidget {
-  const IntroGate({super.key, required this.child});
+  const IntroGate({super.key, required this.child, this.openVideo});
 
   final Widget child;
+  final IntroVideoOpener? openVideo;
 
   @override
   State<IntroGate> createState() => _IntroGateState();
@@ -47,14 +51,15 @@ class _IntroGateState extends State<IntroGate> {
       );
     }
     if (_seen!) return widget.child;
-    return IntroPage(onFinished: _finish);
+    return IntroPage(onFinished: _finish, openVideo: widget.openVideo);
   }
 }
 
 class IntroPage extends StatefulWidget {
-  const IntroPage({super.key, required this.onFinished});
+  const IntroPage({super.key, required this.onFinished, this.openVideo});
 
   final VoidCallback onFinished;
+  final IntroVideoOpener? openVideo;
 
   @override
   State<IntroPage> createState() => _IntroPageState();
@@ -63,34 +68,44 @@ class IntroPage extends StatefulWidget {
 class _IntroPageState extends State<IntroPage> {
   VideoPlayerController? _controller;
   var _ready = false;
+  var _still = false;
+  var _started = false;
 
   @override
-  void initState() {
-    super.initState();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
     _start();
   }
 
-  Future<void> _start() async {
+  Future<VideoPlayerController> _openAsset() async {
     final controller = VideoPlayerController.asset(kIntroAsset);
-    _controller = controller;
+    await controller.initialize();
+    return controller;
+  }
+
+  Future<void> _start() async {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    if (reduceMotion) {
+      if (mounted) setState(() => _still = true);
+      return;
+    }
+
     try {
-      await controller.initialize();
+      final opener = widget.openVideo ?? _openAsset;
+      final controller = await opener();
+      _controller = controller;
+      if (!controller.value.isInitialized) {
+        await controller.initialize();
+      }
       await controller.setVolume(0);
       if (!mounted) return;
-      final reduceMotion = MediaQuery.disableAnimationsOf(context);
-      if (reduceMotion) {
-        final end = controller.value.duration;
-        if (end > Duration.zero) {
-          await controller.seekTo(end);
-        }
-        await controller.pause();
-      } else {
-        controller.addListener(_onTick);
-        await controller.play();
-      }
+      controller.addListener(_onTick);
+      await controller.play();
       if (mounted) setState(() => _ready = true);
     } catch (_) {
-      if (mounted) setState(() => _ready = false);
+      if (mounted) widget.onFinished();
     }
   }
 
@@ -120,7 +135,14 @@ class _IntroPageState extends State<IntroPage> {
       body: Stack(
         fit: StackFit.expand,
         children: [
-          if (_ready && controller != null && controller.value.isInitialized)
+          if (_still)
+            Image.asset(
+              kIntroStillAsset,
+              fit: BoxFit.cover,
+            )
+          else if (_ready &&
+              controller != null &&
+              controller.value.isInitialized)
             FittedBox(
               fit: BoxFit.cover,
               child: SizedBox(
