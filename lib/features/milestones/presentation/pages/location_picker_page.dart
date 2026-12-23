@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -36,10 +34,6 @@ class _LocationPickerPageState extends State<LocationPickerPage> {
     super.initState();
     if (widget.initialCenter != null) {
       _center = widget.initialCenter!;
-    } else {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) unawaited(_centerOnMyLocation());
-      });
     }
   }
 
