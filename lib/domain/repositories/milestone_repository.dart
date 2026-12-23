@@ -74,6 +74,7 @@ abstract class MilestoneRepository {
 
   /// Importa hitos desde JSON LifeTime (v2 solo hitos; v3 hitos + personas, categorías
   /// personalizadas, lugares favoritos, grupos, enlaces y relaciones).
-  /// Misma [id] sustituye el hito local. Los medios solo se restauran si las rutas existen.
+  /// Misma [id] sustituye el hito local. Los JSON antiguos conservan las rutas
+  /// originales; un ZIP reescribe las rutas tras restaurar los archivos.
   Future<Either<Failure, int>> importFromBackupJson(String json);
 }

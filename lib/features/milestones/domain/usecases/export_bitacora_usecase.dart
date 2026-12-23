@@ -7,7 +7,9 @@ import 'package:equatable/equatable.dart';
 import '../../../../core/constants/milestone_category_seeds.dart';
 import '../../../../core/failures/failure.dart';
 import '../../../../core/usecases/usecase.dart';
+import '../../../../core/services/bitacora_zip_paths.dart';
 import '../../../../core/utils/bitacora_backup_json.dart';
+import '../../../../core/utils/missing_backup_files.dart';
 import '../../../../domain/entities/milestone.dart';
 import '../../../../domain/repositories/milestone_repository.dart';
 import '../../data/datasources/isar_category_datasource.dart';
@@ -19,11 +21,16 @@ import '../../data/datasources/person_group_local_datasource.dart';
 class ExportResult extends Equatable {
   final String json;
   final String markdown;
+  final List<MissingBackupFile> missingFiles;
 
-  const ExportResult({required this.json, required this.markdown});
+  const ExportResult({
+    required this.json,
+    required this.markdown,
+    this.missingFiles = const [],
+  });
 
   @override
-  List<Object> get props => [json, markdown];
+  List<Object> get props => [json, markdown, missingFiles];
 }
 
 class ExportBitacoraUseCase implements UseCase<ExportResult, NoParams> {
@@ -47,7 +54,12 @@ class ExportBitacoraUseCase implements UseCase<ExportResult, NoParams> {
       {for (final s in kMilestoneCategorySeeds) s.id.toLowerCase()};
 
   @override
-  Future<Either<Failure, ExportResult>> call(NoParams _) async {
+  Future<Either<Failure, ExportResult>> call(NoParams params) =>
+      export(embedBinaries: true);
+
+  Future<Either<Failure, ExportResult>> export({
+    bool embedBinaries = true,
+  }) async {
     final milestonesResult = await _repository.getMilestones();
     return await milestonesResult.fold<Future<Either<Failure, ExportResult>>>(
       (f) async => Left(f),
@@ -78,19 +90,21 @@ class ExportBitacoraUseCase implements UseCase<ExportResult, NoParams> {
           if (gids != null && gids.isNotEmpty) {
             row['group_ids'] = List<String>.from(gids);
           }
-          try {
-            final fp = c.faceImagePath?.trim();
-            if (fp != null && fp.isNotEmpty) {
-              final file = File(fp);
-              if (file.existsSync()) {
-                final bytes = await file.readAsBytes();
-                if (bytes.isNotEmpty) {
-                  row['face_portrait_base64'] = base64Encode(bytes);
+          if (embedBinaries) {
+            try {
+              final fp = c.faceImagePath?.trim();
+              if (fp != null && fp.isNotEmpty) {
+                final file = File(fp);
+                if (file.existsSync()) {
+                  final bytes = await file.readAsBytes();
+                  if (bytes.isNotEmpty) {
+                    row['face_portrait_base64'] = base64Encode(bytes);
+                  }
                 }
               }
+            } catch (_) {
+              // Sin retrato embebido si no hay soporte de fichero local (p. ej. web).
             }
-          } catch (_) {
-            // Sin retrato embebido si no hay soporte de fichero local (p. ej. web).
           }
           peopleMaps.add(row);
         }
@@ -161,10 +175,17 @@ class ExportBitacoraUseCase implements UseCase<ExportResult, NoParams> {
         );
 
         final encoded = BitacoraBackupJson.encode(milestones, bundles);
+        final json = embedBinaries
+            ? await _embedVoiceNotes(encoded, milestones)
+            : encoded;
+        final missing = await const BitacoraZipPaths().collectMissingFromJson(
+          json,
+        );
         return Right(
           ExportResult(
-            json: await _embedVoiceNotes(encoded, milestones),
+            json: json,
             markdown: toMarkdown(milestones),
+            missingFiles: missing,
           ),
         );
       },

@@ -16,11 +16,12 @@ class ImportLoading extends ImportState {
 }
 
 class ImportSuccess extends ImportState {
-  const ImportSuccess(this.imported);
+  const ImportSuccess(this.imported, [this.missingFiles = const []]);
   final int imported;
+  final List<MissingBackupFile> missingFiles;
 
   @override
-  List<Object?> get props => [imported];
+  List<Object?> get props => [imported, missingFiles];
 }
 
 class ImportError extends ImportState {
