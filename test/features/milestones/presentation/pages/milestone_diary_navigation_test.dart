@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:dartz/dartz.dart';
@@ -34,6 +35,8 @@ import 'package:lifetime/features/milestones/presentation/bloc/edit_milestone_cu
 import 'package:lifetime/features/milestones/presentation/bloc/map_cubit.dart';
 import 'package:lifetime/features/milestones/presentation/bloc/milestone_timeline_cubit.dart';
 import 'package:lifetime/features/milestones/presentation/pages/add_milestone_page.dart';
+import 'package:lifetime/features/milestones/presentation/pages/milestone_detail_page.dart';
+import 'package:lifetime/features/milestones/presentation/widgets/milestone_place_map.dart';
 import 'package:lifetime/features/milestones/presentation/pages/milestones_map_page.dart';
 import 'package:lifetime/features/milestones/presentation/pages/timeline_page.dart';
 import 'package:lifetime/injection_container.dart';
@@ -271,6 +274,7 @@ void main() {
   late AuthCubit auth;
 
   setUp(() async {
+    NominatimRateLimit.resetForTest();
     repo = _MemoryMilestones();
     auth = _auth();
     await _register(repo);
@@ -548,6 +552,206 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(seconds: 2));
     expect(repo.items.single.title, 'Guardado ya');
-    await tester.pump(const Duration(seconds: 9));
+    await tester.pump(const Duration(seconds: 21));
+  });
+
+  testWidgets('crear un hito no añade al usuario solo', (tester) async {
+    final people = sl<IsarPersonDataSource>() as _MockPersonDs;
+    final me = PersonCollection()
+      ..id = 'me'
+      ..name = 'Fernando'
+      ..isMe = true;
+    when(() => people.getRootUser()).thenAnswer((_) async => me);
+    await tester.pumpWidget(_app(const AddMilestonePage(), auth));
+    await tester.pumpAndSettle();
+    expect(find.text('Fernando'), findsNothing);
+  });
+
+  testWidgets('al abrir un hito con punto y sin contorno, la hoja lo guarda',
+      (tester) async {
+    NominatimRateLimit.resetForTest();
+    final milestone = Milestone(
+      id: 'ms-contour',
+      userId: 'local',
+      title: 'Con punto',
+      description: 'Relato',
+      eventDate: DateTime(2026, 4, 26),
+      createdAt: DateTime(2026, 4, 26),
+      categoryId: 'otros',
+      latitude: 43.3,
+      longitude: -4.8,
+      locationName: 'Cabrales',
+    );
+    repo.items.add(milestone);
+    final service = PlaceAutocompleteService(
+      httpClient: MockClient((request) async {
+        return http.Response(
+          jsonEncode({
+            'name': 'Cabrales',
+            'display_name': 'Cabrales, Asturias, España',
+            'category': 'boundary',
+            'type': 'administrative',
+            'osm_type': 'relation',
+            'geojson': {
+              'type': 'Polygon',
+              'coordinates': [
+                [
+                  [-4.82, 43.30],
+                  [-4.80, 43.32],
+                  [-4.78, 43.29],
+                  [-4.82, 43.30],
+                ],
+              ],
+            },
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    );
+    await tester.pumpWidget(
+      _app(
+        MilestoneDetailPage(milestone: milestone, placeService: service),
+        auth,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(repo.items.single.contour, isNotNull);
+    expect(repo.items.single.contour!.hasRing, isTrue);
+  });
+
+  testWidgets('al volver de editar sin contorno, la hoja lo pide',
+      (tester) async {
+    NominatimRateLimit.resetForTest();
+    final milestone = Milestone(
+      id: 'ms-edit-contour',
+      userId: 'local',
+      title: 'Con punto',
+      description: 'Relato',
+      eventDate: DateTime(2026, 4, 26),
+      createdAt: DateTime(2026, 4, 26),
+      categoryId: 'otros',
+      latitude: 43.3,
+      longitude: -4.8,
+      locationName: 'Cabrales',
+    );
+    repo.items.add(milestone);
+    final gate = Completer<void>();
+    final service = PlaceAutocompleteService(
+      httpClient: MockClient((request) async {
+        await gate.future;
+        return http.Response(
+          jsonEncode({
+            'name': 'Cabrales',
+            'display_name': 'Cabrales, Asturias, España',
+            'category': 'boundary',
+            'type': 'administrative',
+            'osm_type': 'relation',
+            'geojson': {
+              'type': 'Polygon',
+              'coordinates': [
+                [
+                  [-4.82, 43.30],
+                  [-4.80, 43.32],
+                  [-4.78, 43.29],
+                  [-4.82, 43.30],
+                ],
+              ],
+            },
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    );
+    await tester.pumpWidget(
+      _app(
+        MilestoneDetailPage(milestone: milestone, placeService: service),
+        auth,
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.byTooltip('Editar'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'Ya editado');
+    await tester.pump();
+    gate.complete();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.ensureVisible(find.text('Actualizar'));
+    await tester.tap(find.text('Actualizar'));
+    await tester.pumpAndSettle();
+    expect(repo.items.single.contour, isNotNull);
+    expect(find.byType(MilestonePlaceMap), findsOneWidget);
+  });
+
+  testWidgets('un contorno viejo no pisa el lugar nuevo', (tester) async {
+    NominatimRateLimit.resetForTest();
+    final milestone = Milestone(
+      id: 'ms-race',
+      userId: 'local',
+      title: 'Con punto',
+      description: 'Relato',
+      eventDate: DateTime(2026, 4, 26),
+      createdAt: DateTime(2026, 4, 26),
+      categoryId: 'otros',
+      latitude: 43.3,
+      longitude: -4.8,
+      locationName: 'Cabrales',
+    );
+    repo.items.add(milestone);
+    final gate = Completer<void>();
+    final service = PlaceAutocompleteService(
+      httpClient: MockClient((request) async {
+        await gate.future;
+        return http.Response(
+          jsonEncode({
+            'name': 'Cabrales',
+            'display_name': 'Cabrales, Asturias, España',
+            'category': 'boundary',
+            'type': 'administrative',
+            'osm_type': 'relation',
+            'geojson': {
+              'type': 'Polygon',
+              'coordinates': [
+                [
+                  [-4.82, 43.30],
+                  [-4.80, 43.32],
+                  [-4.78, 43.29],
+                  [-4.82, 43.30],
+                ],
+              ],
+            },
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    );
+    await tester.pumpWidget(
+      _app(
+        MilestoneDetailPage(milestone: milestone, placeService: service),
+        auth,
+      ),
+    );
+    await tester.pump();
+    final current = repo.items.single;
+    repo.items[0] = Milestone(
+      id: current.id,
+      userId: current.userId,
+      title: current.title,
+      description: current.description,
+      eventDate: current.eventDate,
+      createdAt: current.createdAt,
+      categoryId: current.categoryId,
+      latitude: 40.4168,
+      longitude: -3.7038,
+      locationName: 'Madrid',
+    );
+    gate.complete();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(repo.items.single.locationName, 'Madrid');
+    expect(repo.items.single.contour, isNull);
   });
 }

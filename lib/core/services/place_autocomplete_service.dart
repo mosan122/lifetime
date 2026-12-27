@@ -41,6 +41,69 @@ class NominatimRateLimit {
   }
 }
 
+/// Lee un resultado Nominatim y conserva el tipo y el id OSM si vienen.
+MilestoneLocationData? milestoneLocationFromNominatimJson(
+  Map<String, dynamic> json, {
+  required double fallbackLat,
+  required double fallbackLon,
+}) {
+  final name = (json['display_name'] as String?)?.trim();
+  if (name == null || name.isEmpty) return null;
+  final addr = json['address'];
+  final Map<dynamic, dynamic> addrMap =
+      addr is Map ? addr : const <dynamic, dynamic>{};
+  String? addrStr(String key) {
+    final v = addrMap[key];
+    return v is String ? v : null;
+  }
+
+  final city = addrStr('city') ??
+      addrStr('town') ??
+      addrStr('village') ??
+      addrStr('municipality') ??
+      addrStr('county') ??
+      addrStr('state');
+  final country = addrStr('country');
+  final osmType = json['osm_type']?.toString().trim();
+  return MilestoneLocationData(
+    name: name,
+    city: (city?.trim().isEmpty ?? true) ? null : city?.trim(),
+    country: (country?.trim().isEmpty ?? true) ? null : country?.trim(),
+    latitude: fallbackLat,
+    longitude: fallbackLon,
+    osmType: (osmType == null || osmType.isEmpty) ? null : osmType,
+    osmId: _osmIdFromJson(json['osm_id']),
+  );
+}
+
+/// Reverse de un punto: el objeto OSM más cercano no es el lugar elegido.
+MilestoneLocationData? milestoneLocationFromReverseJson(
+  Map<String, dynamic> json, {
+  required double fallbackLat,
+  required double fallbackLon,
+}) {
+  final place = milestoneLocationFromNominatimJson(
+    json,
+    fallbackLat: fallbackLat,
+    fallbackLon: fallbackLon,
+  );
+  if (place == null) return null;
+  return MilestoneLocationData(
+    name: place.name,
+    city: place.city,
+    country: place.country,
+    latitude: place.latitude,
+    longitude: place.longitude,
+  );
+}
+
+int? _osmIdFromJson(Object? raw) {
+  if (raw is int) return raw;
+  if (raw is num) return raw.toInt();
+  if (raw is String) return int.tryParse(raw.trim());
+  return null;
+}
+
 class PlaceAutocompleteService {
   final Nominatim _nominatim;
   final http.Client _http;
@@ -118,7 +181,16 @@ class PlaceAutocompleteService {
         addressDetails: true,
         language: 'es',
       );
-      return _placeToLocation(p, fallbackLat: latitude, fallbackLon: longitude);
+      final place =
+          _placeToLocation(p, fallbackLat: latitude, fallbackLon: longitude);
+      if (place == null) return null;
+      return MilestoneLocationData(
+        name: place.name,
+        city: place.city,
+        country: place.country,
+        latitude: place.latitude,
+        longitude: place.longitude,
+      );
     } on FormatException {
       // Some responses (rate limit / forbidden / captive portal) are HTML/XML.
       return _reverseViaHttp(latitude: latitude, longitude: longitude);
@@ -157,7 +229,7 @@ class PlaceAutocompleteService {
     final data = jsonDecode(body);
     if (data is! Map<String, dynamic>) return null;
     if (data['error'] != null) return null;
-    return _jsonToLocation(
+    return milestoneLocationFromReverseJson(
       data,
       fallbackLat: latitude,
       fallbackLon: longitude,
@@ -194,36 +266,8 @@ class PlaceAutocompleteService {
       country: (country?.trim().isEmpty ?? true) ? null : country?.trim(),
       latitude: fallbackLat,
       longitude: fallbackLon,
-    );
-  }
-
-  MilestoneLocationData? _jsonToLocation(
-    Map<String, dynamic> json, {
-    required double fallbackLat,
-    required double fallbackLon,
-  }) {
-    final name = (json['display_name'] as String?)?.trim();
-    if (name == null || name.isEmpty) return null;
-    final addr = json['address'];
-    final Map<dynamic, dynamic> addrMap =
-        addr is Map ? addr : const <dynamic, dynamic>{};
-    String? addrStr(String key) {
-      final v = addrMap[key];
-      return v is String ? v : null;
-    }
-    final city = addrStr('city') ??
-        addrStr('town') ??
-        addrStr('village') ??
-        addrStr('municipality') ??
-        addrStr('county') ??
-        addrStr('state');
-    final country = addrStr('country');
-    return MilestoneLocationData(
-      name: name,
-      city: (city?.trim().isEmpty ?? true) ? null : city?.trim(),
-      country: (country?.trim().isEmpty ?? true) ? null : country?.trim(),
-      latitude: fallbackLat,
-      longitude: fallbackLon,
+      osmType: p.osmType,
+      osmId: p.osmId,
     );
   }
 
@@ -241,7 +285,7 @@ class PlaceAutocompleteService {
         longitude: longitude,
         osmType: osmType,
         osmId: osmId,
-      ).timeout(const Duration(seconds: 8));
+      ).timeout(const Duration(seconds: 20));
     } catch (_) {
       return null;
     }
@@ -315,6 +359,7 @@ class PlaceAutocompleteService {
     if (first is! Map<String, dynamic>) return null;
     final ring = _ringFromGeoJson(first['geojson']);
     if (ring.length < 3) return null;
+    if (!_looksLikeOwnArea(first)) return null;
     final name = (first['name'] as String?)?.trim();
     final display = (first['display_name'] as String?)?.trim();
     return MilestoneContour(

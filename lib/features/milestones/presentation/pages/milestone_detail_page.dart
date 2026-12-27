@@ -29,7 +29,7 @@ import '../widgets/app_bar_cloud_sync_indicator.dart';
 import '../widgets/milestone_sync_badge.dart';
 import '../widgets/location_map_modal.dart';
 import '../widgets/milestone_category_chip.dart';
-import '../widgets/milestone_contour_view.dart';
+import '../widgets/milestone_place_map.dart';
 import '../widgets/milestone_voice_section.dart';
 import '../../../settings/presentation/widgets/person_detail_sheet.dart';
 import 'add_milestone_page.dart';
@@ -91,6 +91,7 @@ class MilestoneDetailPage extends StatelessWidget {
   final VoidCallback? onLocalMilestoneChanged;
   /// Tras guardar o editar, el cierre devuelve este valor para recargar la bitácora.
   final Object? popResult;
+  final PlaceAutocompleteService? placeService;
 
   const MilestoneDetailPage({
     super.key,
@@ -98,6 +99,7 @@ class MilestoneDetailPage extends StatelessWidget {
     this.accessToken,
     this.onLocalMilestoneChanged,
     this.popResult,
+    this.placeService,
   });
 
   /// Stable Hero tag shared between source card and this page.
@@ -147,6 +149,7 @@ class MilestoneDetailPage extends StatelessWidget {
       accessToken: accessToken,
       onLocalMilestoneChanged: onLocalMilestoneChanged,
       popResult: popResult,
+      placeService: placeService,
     );
   }
 }
@@ -158,12 +161,14 @@ class _DetailScaffold extends StatefulWidget {
   final String? accessToken;
   final VoidCallback? onLocalMilestoneChanged;
   final Object? popResult;
+  final PlaceAutocompleteService? placeService;
 
   const _DetailScaffold({
     required this.initialMilestone,
     this.accessToken,
     this.onLocalMilestoneChanged,
     this.popResult,
+    this.placeService,
   });
 
   @override
@@ -204,7 +209,8 @@ class _DetailScaffoldState extends State<_DetailScaffold> {
     if (lat == null || lon == null) return;
     MilestoneContour? fetched;
     try {
-      fetched = await PlaceAutocompleteService().fetchContour(
+      fetched = await (widget.placeService ?? PlaceAutocompleteService())
+          .fetchContour(
         latitude: lat,
         longitude: lon,
       );
@@ -213,8 +219,17 @@ class _DetailScaffoldState extends State<_DetailScaffold> {
     }
     final contour = contourAfterFetchFailure(fetched);
     if (contour == null || !mounted) return;
+    if (_milestone.latitude != lat || _milestone.longitude != lon) return;
     try {
       if (!sl.isRegistered<MilestoneRepository>()) return;
+      final latest =
+          await sl<MilestoneRepository>().getMilestoneById(_milestone.id);
+      if (!mounted) return;
+      final moved = latest.fold(
+        (_) => true,
+        (fresh) => fresh.latitude != lat || fresh.longitude != lon,
+      );
+      if (moved) return;
       final result = await sl<MilestoneRepository>().updateMilestoneContour(
         id: _milestone.id,
         contour: contour,
@@ -278,6 +293,7 @@ class _DetailScaffoldState extends State<_DetailScaffold> {
                   _dirty = true;
                 });
                 widget.onLocalMilestoneChanged?.call();
+                unawaited(_reloadThenBackfill());
               }
             },
           ),
@@ -319,10 +335,12 @@ class MilestoneDiaryBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final formatted = formatMilestoneDateLabel(
-      milestone.eventDate,
-      milestone.datePrecision,
-    );
+    final formatted = milestone.datePrecision.trim().toLowerCase() == 'year'
+        ? formatMilestoneDateLabel(
+            milestone.eventDate,
+            milestone.datePrecision,
+          )
+        : formatTimelineDayMonth(milestone.eventDate);
     final title = milestone.title.trim();
     final voices = resolveMilestoneVoiceNotes(
       voiceNotes: milestone.voiceNotes,
@@ -331,7 +349,12 @@ class MilestoneDiaryBody extends StatelessWidget {
     );
     final location = (milestone.locationName ?? '').trim();
     final contour = milestone.contour;
-    final showContour = contour != null && contour.hasRing;
+    final lat = milestone.latitude;
+    final lon = milestone.longitude;
+    final showMap = lat != null &&
+        lon != null &&
+        contour != null &&
+        contour.hasRing;
     final hasDrive = milestone.mediaItems.isEmpty &&
         milestone.driveFileId != null &&
         accessToken != null;
@@ -341,21 +364,47 @@ class MilestoneDiaryBody extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(formatted, style: AppTheme.uiSecondary),
-          const SizedBox(height: 10),
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (sl.isRegistered<IsarCategoryDataSource>())
-                MilestoneCategoryChip(categoryId: milestone.categoryId),
-              const SizedBox(width: 6),
-              if (_hasAuthCubit(context))
+              Expanded(
+                child: title.isEmpty
+                    ? const SizedBox.shrink()
+                    : Text(title, style: AppTheme.milestoneTitle),
+              ),
+              const SizedBox(width: 12),
+              Text(formatted, style: AppTheme.uiSecondary),
+              if (_hasAuthCubit(context)) ...[
+                const SizedBox(width: 6),
                 MilestoneSyncBadge(milestone: milestone),
+              ],
             ],
           ),
-          const SizedBox(height: 16),
-          if (title.isNotEmpty) Text(title, style: AppTheme.milestoneTitle),
-          const SizedBox(height: 20),
-          _Narrative(description: milestone.description),
+          if (milestone.participantIds.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            _PeopleFacesRow(
+              participantIds: milestone.participantIds,
+              protagonistIds: milestone.protagonistIds,
+            ),
+          ],
+          if ((milestone.description ?? '').trim().isNotEmpty) ...[
+            const SizedBox(height: 20),
+            _Narrative(description: milestone.description),
+          ],
+          if (showMap || location.isNotEmpty) ...[
+            const SizedBox(height: 24),
+            if (showMap)
+              MilestonePlaceMap(
+                key: ValueKey(contour),
+                latitude: lat,
+                longitude: lon,
+                contour: contour,
+              ),
+            if (location.isNotEmpty) ...[
+              if (showMap) const SizedBox(height: 8),
+              _MilestoneLocationRow(milestone: milestone),
+            ],
+          ],
           if (milestone.mediaItems.isNotEmpty) ...[
             const SizedBox(height: 24),
             _DiaryMediaGallery(milestone: milestone),
@@ -379,48 +428,21 @@ class MilestoneDiaryBody extends StatelessWidget {
               const SizedBox(height: 8),
             ],
           ],
-          if (milestone.participantIds.isNotEmpty) ...[
-            const SizedBox(height: 16),
-            _PeopleFacesRow(
-              participantIds: milestone.participantIds,
-              protagonistIds: milestone.protagonistIds,
-            ),
-          ],
-          if (showContour || location.isNotEmpty) ...[
-            const SizedBox(height: 24),
-            if (showContour)
-              Container(
-                height: 188,
-                width: double.infinity,
-                decoration: BoxDecoration(
-                  color: AppTheme.paper,
-                  border: Border.all(
-                    color: AppTheme.ink.withValues(alpha: 0.35),
-                  ),
-                ),
-                child: MilestoneContourView(contour: contour),
-              ),
-            if (showContour)
-              const Padding(
-                padding: EdgeInsets.only(top: 4),
-                child: Text(
-                  '© OpenStreetMap',
-                  style: TextStyle(fontSize: 11, color: Colors.black54),
-                ),
-              ),
-            if (location.isNotEmpty) ...[
-              if (showContour) const SizedBox(height: 8),
-              _MilestoneLocationRow(milestone: milestone),
-            ],
-          ],
-          if (milestone.tags.isNotEmpty) ...[
+          if (sl.isRegistered<IsarCategoryDataSource>() ||
+              milestone.tags.isNotEmpty) ...[
             const SizedBox(height: 20),
-            Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              children:
-                  milestone.tags.map((t) => _Chip(label: '#$t')).toList(),
-            ),
+            if (sl.isRegistered<IsarCategoryDataSource>())
+              MilestoneCategoryChip(categoryId: milestone.categoryId),
+            if (milestone.tags.isNotEmpty) ...[
+              if (sl.isRegistered<IsarCategoryDataSource>())
+                const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children:
+                    milestone.tags.map((t) => _Chip(label: '#$t')).toList(),
+              ),
+            ],
           ],
         ],
       ),
@@ -526,15 +548,8 @@ class _Narrative extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
-    if (description == null || description!.isEmpty) {
-      return Text(
-        'Sin relato guardado.',
-        style: theme.textTheme.bodyMedium
-            ?.copyWith(color: const Color(0xFFAAAAAA), fontStyle: FontStyle.italic),
-      );
-    }
-
-    final text = description!;
+    final text = description ?? '';
+    if (text.isEmpty) return const SizedBox.shrink();
 
     return Text.rich(
       TextSpan(
@@ -651,7 +666,7 @@ class _PeopleFacesRow extends StatelessWidget {
                             faceImagePath: p.faceImagePath,
                             diameter: 40,
                             borderWidth: isProtagonist ? 2.0 : 0,
-                            borderColor: isProtagonist ? Colors.amber : null,
+                            borderColor: isProtagonist ? AppTheme.ink : null,
                             semanticLabel: p.name,
                           ),
                           const SizedBox(height: 4),

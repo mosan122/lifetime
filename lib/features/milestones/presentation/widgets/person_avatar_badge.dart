@@ -126,7 +126,12 @@ class PersonAvatarBadge extends StatelessWidget {
     required this.onAssignPhoto,
     this.size = 44,
     this.nameWidth,
+    this.borderWidth = 0,
+    this.borderColor,
   });
+
+  final double borderWidth;
+  final Color? borderColor;
 
   @override
   Widget build(BuildContext context) {
@@ -151,6 +156,8 @@ class PersonAvatarBadge extends StatelessWidget {
                   faceImagePath: faceImagePath,
                   diameter: size,
                   semanticLabel: personName,
+                  borderWidth: borderWidth,
+                  borderColor: borderColor,
                 ),
                 if (!hasImg)
                   Positioned(

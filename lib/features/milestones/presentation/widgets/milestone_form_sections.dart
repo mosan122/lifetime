@@ -256,7 +256,9 @@ class _ParticipantChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
+    return GestureDetector(
+      onLongPress: enabled ? onToggleProtagonist : null,
+      child: SizedBox(
       width: _nameWidth + (_sidePad * 2),
       child: Stack(
         clipBehavior: Clip.none,
@@ -269,27 +271,8 @@ class _ParticipantChip extends StatelessWidget {
               onAssignPhoto: enabled ? onAssignPhoto : () {},
               size: _avatarSize,
               nameWidth: _nameWidth,
-            ),
-          ),
-          Positioned(
-            left: 0,
-            top: 0,
-            child: Material(
-              color: isProtagonist ? Colors.amber : Colors.black26,
-              shape: const CircleBorder(),
-              child: InkWell(
-                customBorder: const CircleBorder(),
-                onTap: enabled ? onToggleProtagonist : null,
-                child: SizedBox(
-                  width: _badgeSize,
-                  height: _badgeSize,
-                  child: Icon(
-                    Icons.star,
-                    size: 14,
-                    color: isProtagonist ? Colors.white : Colors.white70,
-                  ),
-                ),
-              ),
+              borderWidth: isProtagonist ? 2 : 0,
+              borderColor: isProtagonist ? AppTheme.ink : null,
             ),
           ),
           if (enabled)
@@ -308,10 +291,11 @@ class _ParticipantChip extends StatelessWidget {
                     child: Icon(Icons.close, size: 14, color: Colors.white),
                   ),
                 ),
-              ),
             ),
+          ),
         ],
       ),
+    ),
     );
   }
 }

@@ -3,12 +3,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:uuid/uuid.dart';
 
-import '../../../../core/config/app_flags.dart';
 import '../../../../core/failures/failure.dart';
 import '../../../../core/services/place_autocomplete_service.dart';
 import '../../../../core/models/milestone_location_data.dart';
@@ -30,8 +26,6 @@ import '../../../../data/datasources/isar_milestone_datasource.dart';
 import '../../../milestones/data/datasources/isar_category_datasource.dart';
 import '../../../milestones/data/datasources/isar_saved_location_datasource.dart';
 import '../../../auth/presentation/bloc/auth_cubit.dart';
-import '../../../profile/data/datasources/user_profile_local_datasource.dart';
-import '../../../profile/domain/entities/user_profile_details.dart';
 import '../bloc/create_milestone_cubit.dart';
 import '../bloc/delete_milestone_cubit.dart';
 import '../bloc/edit_milestone_cubit.dart';
@@ -190,7 +184,6 @@ class _CreateMilestoneViewState extends State<_CreateMilestoneView>
     WidgetsBinding.instance.addObserver(this);
     _placeAutocomplete = widget.placeService ?? PlaceAutocompleteService();
     _loadCategories();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _bootstrapSelfFromProfile());
   }
 
   @override
@@ -244,125 +237,6 @@ class _CreateMilestoneViewState extends State<_CreateMilestoneView>
 
   Future<void> _maybeSavePickedPlace() async {
     // Legacy safety: favorite saving is now handled in the picker.
-  }
-
-  /// Añade al usuario actual como participante (y protagonista).
-  /// En modo local usa la persona Isar con `isMe == true`.
-  Future<void> _bootstrapSelfFromProfile() async {
-    if (!AppFlags.kIsCloudEnabled) {
-      final me = await _personDs.getRootUser();
-      if (me == null || !mounted) return;
-      if (_participants.any((p) => p.id == me.id)) return;
-      setState(() {
-        _participants.add(me);
-        _protagonistIds.add(me.id);
-      });
-      return;
-    }
-
-    final auth = context.read<AuthCubit>().state;
-    if (auth is! AuthAuthenticated) return;
-    final userId = auth.user.id.trim();
-    if (userId.isEmpty || !mounted) return;
-
-    final profile = await sl<UserProfileLocalDataSource>().getByUserId(userId);
-    var me = await _personDs.fetchByLinkedUserId(userId);
-    me ??= await _createSelfPersonFromLinkedAccount(
-      userId: userId,
-      email: auth.user.email,
-      profile: profile,
-    );
-    if (me == null || !mounted) return;
-    me = await _hydrateSelfParticipantFace(me, profile, userId);
-    if (!mounted) return;
-    final self = me;
-    if (_participants.any((p) => p.id == self.id)) return;
-    setState(() {
-      _participants.add(self);
-      _protagonistIds.add(self.id);
-    });
-  }
-
-  /// Persona Isar vinculada a la cuenta; solo si hay fila en [UserProfileCollection] vía [profile].
-  Future<PersonCollection?> _createSelfPersonFromLinkedAccount({
-    required String userId,
-    required String email,
-    required UserProfileDetails? profile,
-  }) async {
-    if (profile == null) return null;
-    final nickname = profile.displayName.trim();
-    if (nickname.isEmpty) return null;
-    final id = const Uuid().v4();
-    final c = PersonCollection()
-      ..id = id
-      ..name = nickname
-      ..firstName = profile.firstName
-      ..lastName = profile.lastName
-      ..birthDate = profile.birthDate
-      ..linkedUserId = userId
-      ..linkedUserEmail =
-          email.trim().isEmpty ? null : email.trim().toLowerCase();
-    return _personDs.upsert(c);
-  }
-
-  /// Copia el avatar del perfil (ruta local Isar o URL) a `faces/{personId}.jpg`.
-  Future<PersonCollection> _hydrateSelfParticipantFace(
-    PersonCollection person,
-    UserProfileDetails? profile,
-    String userId,
-  ) async {
-    final existing = await _personDs.fetchById(person.id);
-    if (existing == null) return person;
-    final fp = existing.faceImagePath?.trim();
-    if (fp != null && fp.isNotEmpty && File(fp).existsSync()) {
-      return existing;
-    }
-
-    final profileLocal = sl<UserProfileLocalDataSource>();
-    final localSrc = await profileLocal.getLocalAvatarPath(userId);
-    final remote = profile?.avatarUrl?.trim() ?? '';
-
-    final appDir = await getApplicationDocumentsDirectory();
-    final facesDir = Directory('${appDir.path}/faces');
-    if (!facesDir.existsSync()) await facesDir.create(recursive: true);
-    final destPath = '${facesDir.path}/${existing.id}.jpg';
-
-    try {
-      if (localSrc != null &&
-          localSrc.isNotEmpty &&
-          File(localSrc).existsSync()) {
-        await File(localSrc).copy(destPath);
-        if (localSrc != destPath) {
-          await profileLocal.patchLocalAvatarPath(userId, destPath);
-        }
-      } else if (remote.isNotEmpty) {
-        final uri = Uri.tryParse(remote);
-        if (uri == null || !(uri.isScheme('http') || uri.isScheme('https'))) {
-          return existing;
-        }
-        final res = await http
-            .get(uri)
-            .timeout(const Duration(seconds: 20));
-        if (res.statusCode < 200 ||
-            res.statusCode >= 300 ||
-            res.bodyBytes.isEmpty) {
-          return existing;
-        }
-        await File(destPath).writeAsBytes(res.bodyBytes, flush: true);
-        await profileLocal.patchLocalAvatarPath(userId, destPath);
-      } else {
-        return existing;
-      }
-    } catch (_) {
-      return existing;
-    }
-
-    PaintingBinding.instance.imageCache.evict(FileImage(File(destPath)));
-
-    final updated = existing.copyScalars()
-      ..faceImagePath = destPath
-      ..driveFaceFileId = existing.driveFaceFileId;
-    return _personDs.upsert(updated);
   }
 
   @override
