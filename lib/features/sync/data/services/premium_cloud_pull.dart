@@ -361,6 +361,7 @@ class PremiumCloudPull {
       }
       base.galleryCoverIndex = existing.galleryCoverIndex;
       base.driveFolderId = existing.driveFolderId;
+      base.preserveLocalOnlyFrom(existing);
     }
     return base;
   }

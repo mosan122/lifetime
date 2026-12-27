@@ -58,7 +58,7 @@ class _MapViewState extends State<_MapView> {
         accessToken: accessToken,
         onViewDetail: () async {
           Navigator.pop(sheetCtx);
-          final result = await Navigator.push<String>(
+          final result = await Navigator.push<Object?>(
             context,
             MaterialPageRoute(
               builder: (_) => MilestoneDetailPage(

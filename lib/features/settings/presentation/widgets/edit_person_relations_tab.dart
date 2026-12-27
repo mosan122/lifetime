@@ -239,7 +239,7 @@ class _EditPersonRelationsTabState extends State<EditPersonRelationsTab> {
         ),
         const SizedBox(height: 12),
         Text(
-          'Vínculos guardados solo en este dispositivo.',
+          'Vínculos guardados en este dispositivo.',
           style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: Colors.black54,
               ),

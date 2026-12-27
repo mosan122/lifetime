@@ -8,6 +8,7 @@ import '../utils/map_location_helpers.dart' show centerMapOnCurrentLocation;
 import 'package:latlong2/latlong.dart';
 
 import '../../../../core/constants/milestone_categories.dart';
+import '../../../../core/services/osm_identity.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/map_location_helpers.dart'
     show milestonesCentroid;
@@ -16,7 +17,9 @@ import '../../../auth/presentation/bloc/auth_cubit.dart';
 import '../widgets/drive_thumbnail.dart';
 import '../widgets/local_media_thumb.dart';
 import '../widgets/milestone_count_badge.dart';
+import '../bloc/map_cubit.dart';
 import '../widgets/milestone_preview_content.dart';
+import '../widgets/osm_attribution.dart';
 import 'milestone_detail_page.dart';
 
 class MilestonesMapPage extends StatefulWidget {
@@ -50,7 +53,8 @@ class _MilestonesMapPageState extends State<MilestonesMapPage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Mapa de Hitos'),
+        automaticallyImplyLeading: false,
+        title: const Text('Mapa'),
         actions: [
           IconButton(
             icon: const Icon(Icons.my_location),
@@ -85,15 +89,17 @@ class _MilestonesMapPageState extends State<MilestonesMapPage> {
                     TileLayer(
                       urlTemplate:
                           'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                      userAgentPackageName: 'lifetime',
+                      userAgentPackageName: 'com.mosansoft.lifetime',
                       // Cache de tiles (flutter_map 8: caching integrado en nativo).
                       tileProvider: NetworkTileProvider(
+                        headers: lifetimeOsmTileHeaders(),
                         cachingProvider:
                             BuiltInMapCachingProvider.getOrCreateInstance(
                           maxCacheSize: 256 * 1024 * 1024, // 256MB aprox
                         ),
                       ),
                     ),
+                    const OsmAttribution(),
                     MarkerClusterLayerWidget(
                       options: MarkerClusterLayerOptions(
                         maxClusterRadius: 45,
@@ -168,7 +174,7 @@ class _MilestonesMapPageState extends State<MilestonesMapPage> {
     Milestone milestone, {
     required String? accessToken,
   }) async {
-    final result = await Navigator.push<String>(
+    final result = await Navigator.push<Object?>(
       context,
       MaterialPageRoute(
         builder: (_) => MilestoneDetailPage(
@@ -178,7 +184,10 @@ class _MilestonesMapPageState extends State<MilestonesMapPage> {
       ),
     );
     if (result != null && context.mounted) {
-      Navigator.pop(context, result);
+      setState(() => _selected = null);
+      try {
+        context.read<MapCubit>().refreshMap();
+      } catch (_) {}
     }
   }
 

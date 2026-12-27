@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:dartz/dartz.dart';
 import '../entities/media_item.dart';
 import '../entities/milestone.dart';
+import '../entities/milestone_contour.dart';
+import '../entities/milestone_voice_note.dart';
 import '../../core/failures/failure.dart';
 
 abstract class MilestoneRepository {
@@ -24,6 +26,11 @@ abstract class MilestoneRepository {
     String? imageBase64,
     List<String> localMediaPaths = const [],
     List<MediaType> localMediaTypes = const [],
+    String? voiceNotePath,
+    int? voiceNoteDurationMs,
+    List<MilestoneVoiceNote> voiceNotes = const [],
+    MilestoneContour? contour,
+    String datePrecision = 'day',
   });
 
   Future<Either<Failure, List<Milestone>>> getMilestones();
@@ -57,6 +64,21 @@ abstract class MilestoneRepository {
     List<File> newMediaFiles = const [],
     List<MediaType> newMediaTypes = const [],
     int? galleryCoverIndex,
+    String? voiceNotePath,
+    int? voiceNoteDurationMs,
+    bool clearVoiceNote = false,
+    List<MilestoneVoiceNote>? voiceNotes,
+    MilestoneContour? contour,
+    bool clearContour = false,
+    bool clearLocation = false,
+    bool clearCoordinates = false,
+    String? datePrecision,
+  });
+
+  /// Escribe solo el contorno. No toca título, medios ni voces.
+  Future<Either<Failure, Milestone>> updateMilestoneContour({
+    required String id,
+    required MilestoneContour contour,
   });
 
   /// Medio que se muestra en el timeline y en el encabezado del detalle.
@@ -67,6 +89,7 @@ abstract class MilestoneRepository {
 
   /// Importa hitos desde JSON LifeTime (v2 solo hitos; v3 hitos + personas, categorías
   /// personalizadas, lugares favoritos, grupos, enlaces y relaciones).
-  /// Misma [id] sustituye el hito local. Los medios solo se restauran si las rutas existen.
+  /// Misma [id] sustituye el hito local. Los JSON antiguos conservan las rutas
+  /// originales; un ZIP reescribe las rutas tras restaurar los archivos.
   Future<Either<Failure, int>> importFromBackupJson(String json);
 }

@@ -13,6 +13,7 @@ import '../../../../core/dev/dev_seed_data.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/person_ui_filters.dart';
 import '../../../../core/utils/bitacora_backup_json.dart';
+import '../../../../core/utils/missing_backup_files.dart';
 import '../../../../core/utils/picked_file_utf8_text.dart';
 import '../../../../core/services/bitacora_drive_import_probe.dart';
 import '../../../../core/services/cloud_sync_service.dart';
@@ -26,17 +27,18 @@ import '../../../profile/domain/repositories/profile_repository.dart';
 import '../../../auth/presentation/bloc/auth_cubit.dart';
 import '../../../milestones/data/datasources/isar_person_datasource.dart';
 import '../../../milestones/data/models/local/person_collection.dart';
-import 'manage_people_page.dart';
 import 'manage_locations_page.dart';
 import 'manage_categories_page.dart';
 import 'storage_usage_page.dart';
 import '../../../milestones/presentation/widgets/person_avatar_badge.dart'
     show PersonCircleAvatar, faceImageWidgetCacheKey;
+import '../../../profile/presentation/pages/data_leaving_device_page.dart';
 import '../../../profile/presentation/pages/local_user_profile_page.dart';
+import '../../../profile/presentation/widgets/profile_timeline_hint.dart';
 import '../../../profile/presentation/pages/profile_page.dart';
+import '../../../milestones/domain/usecases/export_bitacora_usecase.dart';
 import '../bloc/export_cubit.dart';
 import '../bloc/import_cubit.dart';
-import '../bloc/people_cubit.dart';
 import '../widgets/account_settings_widgets.dart';
 import '../widgets/google_drive_reauth_banner.dart';
 import '../../../premium/presentation/pages/paywall_view.dart';
@@ -86,7 +88,43 @@ Future<void> _handleBitacoraImportSuccess(
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(content: Text(message)),
   );
-  context.read<ImportCubit>().reset();
+  if (state.missingFiles.isNotEmpty && context.mounted) {
+    await _showMissingFilesDialog(
+      context,
+      missing: state.missingFiles,
+      action: 'importar',
+    );
+  }
+  if (context.mounted) context.read<ImportCubit>().reset();
+}
+
+Future<void> _showMissingFilesDialog(
+  BuildContext context, {
+  required List<MissingBackupFile> missing,
+  required String action,
+}) {
+  return showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(
+        'Faltan ${missing.length} archivo${missing.length == 1 ? '' : 's'}',
+      ),
+      content: SizedBox(
+        width: double.maxFinite,
+        child: SingleChildScrollView(
+          child: Text(
+            missingBackupFilesMessage(missing, action: action),
+          ),
+        ),
+      ),
+      actions: [
+        FilledButton(
+          onPressed: () => Navigator.pop(ctx),
+          child: const Text('Entendido'),
+        ),
+      ],
+    ),
+  );
 }
 
 class _SettingsView extends StatelessWidget {
@@ -96,14 +134,73 @@ class _SettingsView extends StatelessWidget {
     final importCubit = context.read<ImportCubit>();
     if (importCubit.state is ImportLoading) return;
 
-    final result = await FilePicker.platform.pickFiles(
+    final picked = await FilePicker.pickFile(
       type: FileType.custom,
-      allowedExtensions: const ['json'],
+      allowedExtensions: const ['json', 'zip'],
     );
     if (!context.mounted) return;
-    if (result == null || result.files.isEmpty) return;
+    if (picked == null) return;
 
-    final picked = result.files.first;
+    final path = picked.path?.trim() ?? '';
+    final name = picked.name.toLowerCase();
+    final isZip = name.endsWith('.zip') || path.toLowerCase().endsWith('.zip');
+    if (isZip) {
+      if (path.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('No se pudo leer la ruta del ZIP.'),
+          ),
+        );
+        return;
+      }
+      final preview = await importCubit.previewZip(path);
+      if (!context.mounted) return;
+      if (preview == null) return;
+      if (preview.milestoneCount == 0) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('No se encontraron hitos válidos en el ZIP.'),
+          ),
+        );
+        importCubit.reset();
+        return;
+      }
+      final missingHint = preview.missingFiles.isEmpty
+          ? ''
+          : '\n\n${missingBackupFilesMessage(preview.missingFiles, action: 'importar')}';
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Importar ZIP'),
+          content: SingleChildScrollView(
+            child: Text(
+              'Se importarán ${preview.milestoneCount} hito(s) y se restaurarán '
+              'fotos, vídeos, miniaturas, voces y caras.\n\n'
+              'El ZIP no va cifrado. Cualquiera con el archivo puede leer la bitácora y los medios.'
+              '$missingHint\n\n'
+              '¿Continuar?',
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Importar'),
+            ),
+          ],
+        ),
+      );
+      if (ok != true || !context.mounted) {
+        importCubit.reset();
+        return;
+      }
+      await importCubit.importZip(path);
+      return;
+    }
+
     String? text;
     try {
       text = await readPickedFileAsUtf8Text(picked);
@@ -151,8 +248,9 @@ class _SettingsView extends StatelessWidget {
         title: const Text('Importar hitos'),
         content: Text(
           'Se importarán $n hito(s). En archivos v3 también se fusionan personas, '
-          'categorías personalizadas, lugares favoritos, grupos, enlaces y relaciones '
-          'cuando el JSON las incluya. Los hitos con el mismo id sustituyen al local.'
+          'categorías personalizadas, sitios guardados, grupos, enlaces y relaciones '
+          'cuando el JSON las incluya. Los hitos con el mismo id sustituyen al local. '
+          'Los JSON antiguos siguen importándose; si faltan fotos o vídeos se indicará cuáles.'
           '$driveFolderHint\n\n'
           '¿Continuar?',
         ),
@@ -179,7 +277,10 @@ class _SettingsView extends StatelessWidget {
         BlocListener<ExportCubit, ExportState>(
           listener: (context, state) {
             if (state is ExportReady) {
-              _showFormatSheet(context, state.result.json, state.result.markdown);
+              unawaited(_onJsonExportReady(context, state.result));
+            }
+            if (state is ExportZipReady) {
+              unawaited(_onZipExportReady(context, state));
             }
             if (state is ExportError) {
               ScaffoldMessenger.of(context).showSnackBar(
@@ -209,7 +310,10 @@ class _SettingsView extends StatelessWidget {
         ),
       ],
       child: Scaffold(
-        appBar: AppBar(title: const Text('Ajustes')),
+        appBar: AppBar(
+          automaticallyImplyLeading: false,
+          title: const Text('Ajustes'),
+        ),
         body: ListView(
           padding: const EdgeInsets.symmetric(vertical: 8),
           children: [
@@ -273,27 +377,9 @@ class _SettingsView extends StatelessWidget {
             const SettingsSectionHeader(label: 'Mis datos'),
             const _UpcomingBirthdaysTile(),
             ListTile(
-              leading: const Icon(Icons.people_outline, color: AppTheme.navy),
-              title: const Text('Personas'),
-              subtitle: const Text(
-                'Contactos en hitos; tu nombre, foto y cumple en Mi perfil',
-              ),
-              trailing: const Icon(Icons.chevron_right, color: AppTheme.navy),
-              onTap: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => BlocProvider(
-                      create: (_) => sl<PeopleCubit>()..bootstrap(),
-                      child: const ManagePeoplePage(),
-                    ),
-                  ),
-                );
-              },
-            ),
-            ListTile(
               leading: const Icon(Icons.place_outlined, color: AppTheme.navy),
-              title: const Text('Lugares'),
-              subtitle: const Text('Tus lugares guardados'),
+              title: const Text('Mis sitios'),
+              subtitle: const Text('Tus sitios guardados'),
               trailing: const Icon(Icons.chevron_right, color: AppTheme.navy),
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
@@ -309,6 +395,17 @@ class _SettingsView extends StatelessWidget {
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
                   builder: (_) => const ManageCategoriesPage(),
+                ),
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.privacy_tip_outlined, color: AppTheme.navy),
+              title: const Text(kDataLeavingDeviceTitle),
+              subtitle: const Text('Mapa, búsqueda de lugares y ubicación'),
+              trailing: const Icon(Icons.chevron_right, color: AppTheme.navy),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const DataLeavingDevicePage(),
                 ),
               ),
             ),
@@ -392,6 +489,72 @@ class _SettingsView extends StatelessWidget {
     );
   }
 
+  Future<void> _onJsonExportReady(
+    BuildContext context,
+    ExportResult result,
+  ) async {
+    if (result.missingFiles.isNotEmpty) {
+      await _showMissingFilesDialog(
+        context,
+        missing: result.missingFiles,
+        action: 'exportar',
+      );
+    }
+    if (!context.mounted) return;
+    _showFormatSheet(context, result.json, result.markdown);
+  }
+
+  Future<void> _onZipExportReady(
+    BuildContext context,
+    ExportZipReady state,
+  ) async {
+    if (state.missingFiles.isNotEmpty) {
+      await _showMissingFilesDialog(
+        context,
+        missing: state.missingFiles,
+        action: 'exportar',
+      );
+    }
+    if (!context.mounted) return;
+    final share = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('ZIP listo'),
+        content: const Text(
+          'El ZIP no va cifrado. Cualquiera con el archivo puede leer la bitácora y los medios.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cerrar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Compartir'),
+          ),
+        ],
+      ),
+    );
+    if (share == true) {
+      final now = DateTime.now();
+      final dateTag =
+          '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+      await SharePlus.instance.share(
+        ShareParams(
+          subject: 'Mi Bitácora LifeTime',
+          files: [
+            XFile(
+              state.zipPath,
+              mimeType: 'application/zip',
+              name: 'lifetime-bitacora-$dateTag.zip',
+            ),
+          ],
+        ),
+      );
+    }
+    if (context.mounted) context.read<ExportCubit>().reset();
+  }
+
   void _showFormatSheet(
       BuildContext context, String jsonContent, String mdContent) {
     final now = DateTime.now();
@@ -428,13 +591,24 @@ class _SettingsView extends StatelessWidget {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'JSON completo (v2) para copia de seguridad e importación en esta u otra instalación.',
+                    'JSON para copias antiguas, o ZIP con todos los medios. El ZIP no va cifrado.',
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: Colors.black54,
                         ),
                   ),
                 ],
               ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.folder_zip_outlined, color: AppTheme.navy),
+              title: const Text('ZIP completo'),
+              subtitle: const Text(
+                'JSON y medios. El ZIP no va cifrado.',
+              ),
+              onTap: () {
+                Navigator.pop(sheetCtx);
+                context.read<ExportCubit>().exportZip();
+              },
             ),
             ListTile(
               leading: const Icon(Icons.data_object_outlined,
@@ -905,7 +1079,7 @@ class _ImportTile extends StatelessWidget {
           leading: const Icon(Icons.upload_file_outlined, color: AppTheme.navy),
           title: const Text('Importar hitos'),
           subtitle: const Text(
-            'JSON v3 exportado desde LifeTime (hitos y datos de agenda)',
+            'JSON antiguo o ZIP con medios. El ZIP no va cifrado.',
           ),
           trailing: loading
               ? const SizedBox(
@@ -938,7 +1112,7 @@ class _ExportTile extends StatelessWidget {
           leading: const Icon(Icons.download_outlined, color: AppTheme.navy),
           title: const Text('Exportar datos'),
           subtitle: const Text(
-            'JSON v3 (hitos + agenda) o Markdown: participantes, etiquetas, medios',
+            'ZIP con fotos, vídeos, voces y caras, o JSON / Markdown. El ZIP no va cifrado.',
           ),
           trailing: isLoading
               ? const SizedBox(
@@ -957,8 +1131,21 @@ class _ExportTile extends StatelessWidget {
   }
 }
 
-class _LocalProfileTile extends StatelessWidget {
+class _LocalProfileTile extends StatefulWidget {
   const _LocalProfileTile();
+
+  @override
+  State<_LocalProfileTile> createState() => _LocalProfileTileState();
+}
+
+class _LocalProfileTileState extends State<_LocalProfileTile> {
+  late Future<PersonCollection?> _rootFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _rootFuture = sl<IsarPersonDataSource>().getRootUser();
+  }
 
   String _displayName(PersonCollection p) {
     final parts = [p.firstName, p.lastName]
@@ -969,10 +1156,22 @@ class _LocalProfileTile extends StatelessWidget {
     return p.name.trim().isEmpty ? 'Sin nombre' : p.name.trim();
   }
 
+  Future<void> _openProfile() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => const LocalUserProfilePage(),
+      ),
+    );
+    if (!mounted) return;
+    setState(() {
+      _rootFuture = sl<IsarPersonDataSource>().getRootUser();
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return FutureBuilder<PersonCollection?>(
-      future: sl<IsarPersonDataSource>().getRootUser(),
+      future: _rootFuture,
       builder: (context, snapshot) {
         final root = snapshot.data;
         final label = root == null ? 'Configura tu perfil' : _displayName(root);
@@ -1006,14 +1205,10 @@ class _LocalProfileTile extends StatelessWidget {
                 Icons.chevron_right,
                 color: AppTheme.navy,
               ),
-              onTap: () {
-                Navigator.of(context).push<void>(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const LocalUserProfilePage(),
-                  ),
-                );
-              },
+              onTap: _openProfile,
             ),
+            if (root != null && profileNeedsTimelineHint(root))
+              const ProfileTimelineHint(),
             const Divider(height: 1),
           ],
         );

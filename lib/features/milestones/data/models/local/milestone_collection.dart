@@ -1,8 +1,11 @@
 // lib/features/milestones/data/models/local/milestone_collection.dart
 import 'package:isar/isar.dart';
 import '../../../../../domain/entities/milestone.dart';
+import '../../../../../domain/entities/milestone_contour.dart';
+import '../../../../../domain/entities/milestone_voice_note.dart';
 import 'media_asset_embed.dart';
 import 'media_item_embed.dart';
+import 'voice_note_embed.dart';
 
 part 'milestone_collection.g.dart';
 
@@ -35,6 +38,11 @@ class MilestoneCollection {
   List<String> tags = [];
   DateTime eventDate = DateTime.fromMillisecondsSinceEpoch(0);
 
+  /// `day` o `year`. Nulo en bases anteriores: se lee como día.
+  /// El nombre Isar queda al final del alfabeto para no renumerar propiedades ya guardadas.
+  @Name('zzDatePrecision')
+  String? datePrecision;
+
   /// Link to a saved favorite location (Isar `SavedLocationCollection.isarId`).
   int? savedLocationId;
   /// New location structure (preferred).
@@ -66,6 +74,18 @@ class MilestoneCollection {
   List<MediaItemEmbed> mediaItems = [];
   int galleryCoverIndex = 0;
 
+  /// Nota de voz local (opcional). No forma parte de [mediaItems].
+  String? voiceNotePath;
+  int? voiceNoteDurationMs;
+
+  /// Notas de voz. Vacío en bases anteriores: se lee [voiceNotePath].
+  List<VoiceNoteEmbed> voiceNotes = [];
+
+  /// Contorno simplificado. Listas paralelas; vacías si no hay silueta.
+  List<double> contourLatitudes = [];
+  List<double> contourLongitudes = [];
+  String? contourName;
+
   static MilestoneCollection fromMilestone(
       Milestone milestone, SyncStatus status) {
     return MilestoneCollection()
@@ -77,6 +97,7 @@ class MilestoneCollection {
       ..protagonists = List<String>.from(milestone.protagonistIds)
       ..tags = List<String>.from(milestone.tags)
       ..eventDate = milestone.eventDate
+      ..datePrecision = milestone.datePrecision
       ..savedLocationId = milestone.savedLocationId
       ..location = (() {
         final name = milestone.locationName;
@@ -104,7 +125,19 @@ class MilestoneCollection {
       ..supabaseId = status == SyncStatus.synced ? milestone.id : null
       ..media = milestone.media.map(MediaAssetEmbed.fromEntity).toList()
       ..mediaItems = milestone.mediaItems.map(MediaItemEmbed.fromDomain).toList()
-      ..galleryCoverIndex = milestone.galleryCoverIndex;
+      ..galleryCoverIndex = milestone.galleryCoverIndex
+      ..voiceNotePath = milestone.voiceNotePath
+      ..voiceNoteDurationMs = milestone.voiceNoteDurationMs
+      ..voiceNotes = resolveMilestoneVoiceNotes(
+        voiceNotes: milestone.voiceNotes,
+        voiceNotePath: milestone.voiceNotePath,
+        voiceNoteDurationMs: milestone.voiceNoteDurationMs,
+      ).map(VoiceNoteEmbed.fromDomain).toList()
+      ..contourLatitudes =
+          milestone.contour?.ring.map((p) => p.latitude).toList() ?? []
+      ..contourLongitudes =
+          milestone.contour?.ring.map((p) => p.longitude).toList() ?? []
+      ..contourName = milestone.contour?.name;
   }
 
   Milestone toDomain() {
@@ -133,7 +166,18 @@ class MilestoneCollection {
           .map((e) => e.toDomain())
           .toList(),
       galleryCoverIndex: galleryCoverIndex,
+      voiceNotePath: voiceNotePath,
+      voiceNoteDurationMs: voiceNoteDurationMs,
+      voiceNotes: resolveMilestoneVoiceNotes(
+        voiceNotes: voiceNotes.map((e) => e.toDomain()).toList(),
+        voiceNotePath: voiceNotePath,
+        voiceNoteDurationMs: voiceNoteDurationMs,
+      ),
+      contour: _contourFromLists(),
       eventDate: eventDate,
+      datePrecision: (datePrecision ?? '').trim().toLowerCase() == 'year'
+          ? 'year'
+          : 'day',
       savedLocationId: savedLocationId,
       locationName: name,
       locationCity: (loc?.city?.trim().isNotEmpty ?? false) ? loc!.city!.trim() : null,
@@ -146,6 +190,38 @@ class MilestoneCollection {
       createdAt: createdAt,
       driveFileId: driveFileId,
       isSynced: isSynced,
+    );
+  }
+
+  /// Campos que no viajan a Supabase. Un pull remoto no debe borrarlos.
+  void preserveLocalOnlyFrom(MilestoneCollection existing) {
+    datePrecision = existing.datePrecision;
+    voiceNotePath = existing.voiceNotePath;
+    voiceNoteDurationMs = existing.voiceNoteDurationMs;
+    voiceNotes = List<VoiceNoteEmbed>.from(existing.voiceNotes);
+    contourLatitudes = List<double>.from(existing.contourLatitudes);
+    contourLongitudes = List<double>.from(existing.contourLongitudes);
+    contourName = existing.contourName;
+  }
+
+  MilestoneContour? _contourFromLists() {
+    final n = contourLatitudes.length < contourLongitudes.length
+        ? contourLatitudes.length
+        : contourLongitudes.length;
+    if (n < 3) {
+      final name = contourName?.trim();
+      if (name == null) return null;
+      return MilestoneContour(name: name.isEmpty ? null : name, ring: const []);
+    }
+    return MilestoneContour(
+      name: contourName,
+      ring: [
+        for (var i = 0; i < n; i++)
+          ContourPoint(
+            latitude: contourLatitudes[i],
+            longitude: contourLongitudes[i],
+          ),
+      ],
     );
   }
 }

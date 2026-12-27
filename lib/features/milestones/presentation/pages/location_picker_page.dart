@@ -1,13 +1,13 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../../../core/models/milestone_location_data.dart';
+import '../../../../core/services/osm_identity.dart';
 import '../../../../core/services/place_autocomplete_service.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../utils/map_location_helpers.dart';
+import '../widgets/osm_attribution.dart';
 
 class LocationPickerPage extends StatefulWidget {
   final PlaceAutocompleteService placeService;
@@ -34,10 +34,6 @@ class _LocationPickerPageState extends State<LocationPickerPage> {
     super.initState();
     if (widget.initialCenter != null) {
       _center = widget.initialCenter!;
-    } else {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) unawaited(_centerOnMyLocation());
-      });
     }
   }
 
@@ -78,7 +74,12 @@ class _LocationPickerPageState extends State<LocationPickerPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Seleccionar ubicación'),
+        automaticallyImplyLeading: false,
+        titleSpacing: AppTheme.spaceSm,
+        title: TextButton(
+          onPressed: _confirming ? null : () => Navigator.pop(context),
+          child: const Text('Cancelar'),
+        ),
         actions: [
           IconButton(
             tooltip: 'Centrar en mi posición',
@@ -121,14 +122,16 @@ class _LocationPickerPageState extends State<LocationPickerPage> {
             children: [
               TileLayer(
                 urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                userAgentPackageName: 'lifetime',
+                userAgentPackageName: 'com.mosansoft.lifetime',
                 tileProvider: NetworkTileProvider(
+                  headers: lifetimeOsmTileHeaders(),
                   cachingProvider:
                       BuiltInMapCachingProvider.getOrCreateInstance(
                     maxCacheSize: 256 * 1024 * 1024,
                   ),
                 ),
               ),
+              const OsmAttribution(),
             ],
           ),
           const IgnorePointer(

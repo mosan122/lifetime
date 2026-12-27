@@ -23,6 +23,14 @@ class ExportReady extends ExportState {
   List<Object?> get props => [result];
 }
 
+class ExportZipReady extends ExportState {
+  const ExportZipReady(this.zipPath, this.missingFiles);
+  final String zipPath;
+  final List<MissingBackupFile> missingFiles;
+  @override
+  List<Object?> get props => [zipPath, missingFiles];
+}
+
 class ExportError extends ExportState {
   final String message;
   const ExportError(this.message);

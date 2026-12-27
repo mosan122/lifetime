@@ -2,7 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:video_thumbnail/video_thumbnail.dart';
+import 'package:video_thumbnail_next/video_thumbnail_next.dart';
 
 import '../../../../core/services/milestone_drive_media_downloader.dart';
 import '../../../../core/theme/app_theme.dart';

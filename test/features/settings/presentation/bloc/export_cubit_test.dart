@@ -3,13 +3,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:lifetime/core/failures/failure.dart';
 import 'package:lifetime/core/usecases/usecase.dart';
+import 'package:lifetime/core/utils/missing_backup_files.dart';
 import 'package:lifetime/features/milestones/domain/usecases/export_bitacora_usecase.dart';
+import 'package:lifetime/features/milestones/domain/usecases/export_bitacora_zip_usecase.dart';
 import 'package:lifetime/features/settings/presentation/bloc/export_cubit.dart';
 
 class MockExportBitacoraUseCase extends Mock implements ExportBitacoraUseCase {}
+class MockExportBitacoraZipUseCase extends Mock
+    implements ExportBitacoraZipUseCase {}
 
 void main() {
   late MockExportBitacoraUseCase mockUseCase;
+  late MockExportBitacoraZipUseCase mockZipUseCase;
   late ExportCubit cubit;
 
   const tResult = ExportResult(
@@ -23,7 +28,8 @@ void main() {
 
   setUp(() {
     mockUseCase = MockExportBitacoraUseCase();
-    cubit = ExportCubit(mockUseCase);
+    mockZipUseCase = MockExportBitacoraZipUseCase();
+    cubit = ExportCubit(mockUseCase, mockZipUseCase);
   });
 
   tearDown(() => cubit.close());
@@ -98,5 +104,26 @@ void main() {
   test('ExportError message is accessible', () {
     const state = ExportError('something went wrong');
     expect(state.message, equals('something went wrong'));
+  });
+
+  test('exportZip emits [ExportLoading, ExportZipReady] on success', () async {
+    const zip = ZipExportResult(
+      zipPath: '/tmp/lifetime.zip',
+      missingFiles: [
+        MissingBackupFile(label: 'voz ms-1', path: '/tmp/missing.m4a'),
+      ],
+    );
+    when(() => mockZipUseCase(any())).thenAnswer((_) async => const Right(zip));
+    final done = expectLater(
+      cubit.stream,
+      emitsInOrder([
+        const ExportLoading(),
+        const ExportZipReady('/tmp/lifetime.zip', [
+          MissingBackupFile(label: 'voz ms-1', path: '/tmp/missing.m4a'),
+        ]),
+      ]),
+    );
+    await cubit.exportZip();
+    await done;
   });
 }

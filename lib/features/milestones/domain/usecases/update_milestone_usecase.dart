@@ -6,6 +6,8 @@ import '../../../../core/failures/failure.dart';
 import '../../../../core/usecases/usecase.dart';
 import '../../../../domain/entities/media_item.dart';
 import '../../../../domain/entities/milestone.dart';
+import '../../../../domain/entities/milestone_contour.dart';
+import '../../../../domain/entities/milestone_voice_note.dart';
 import '../../../../domain/repositories/milestone_repository.dart';
 
 class UpdateMilestoneUseCase implements UseCase<Milestone, UpdateMilestoneParams> {
@@ -33,6 +35,15 @@ class UpdateMilestoneUseCase implements UseCase<Milestone, UpdateMilestoneParams
       newMediaFiles: params.newMediaFiles,
       newMediaTypes: params.newMediaTypes,
       galleryCoverIndex: params.galleryCoverIndex,
+      voiceNotePath: params.voiceNotePath,
+      voiceNoteDurationMs: params.voiceNoteDurationMs,
+      clearVoiceNote: params.clearVoiceNote,
+      voiceNotes: params.voiceNotes,
+      contour: params.contour,
+      clearContour: params.clearContour,
+      clearLocation: params.clearLocation,
+      clearCoordinates: params.clearCoordinates,
+      datePrecision: params.datePrecision,
     );
   }
 }
@@ -55,6 +66,15 @@ class UpdateMilestoneParams extends Equatable {
   final List<File> newMediaFiles;
   final List<MediaType> newMediaTypes;
   final int? galleryCoverIndex;
+  final String? voiceNotePath;
+  final int? voiceNoteDurationMs;
+  final bool clearVoiceNote;
+  final List<MilestoneVoiceNote>? voiceNotes;
+  final MilestoneContour? contour;
+  final bool clearContour;
+  final bool clearLocation;
+  final bool clearCoordinates;
+  final String? datePrecision;
 
   const UpdateMilestoneParams({
     required this.id,
@@ -74,6 +94,15 @@ class UpdateMilestoneParams extends Equatable {
     this.newMediaFiles = const [],
     this.newMediaTypes = const [],
     this.galleryCoverIndex,
+    this.voiceNotePath,
+    this.voiceNoteDurationMs,
+    this.clearVoiceNote = false,
+    this.voiceNotes,
+    this.contour,
+    this.clearContour = false,
+    this.clearLocation = false,
+    this.clearCoordinates = false,
+    this.datePrecision,
   });
 
   @override
@@ -83,5 +112,14 @@ class UpdateMilestoneParams extends Equatable {
         locationName, locationCity, locationCountry, latitude, longitude,
         participantIds, protagonistIds, mediaToKeep, newMediaFiles, newMediaTypes,
         galleryCoverIndex,
+        voiceNotePath,
+        voiceNoteDurationMs,
+        clearVoiceNote,
+        voiceNotes,
+        contour,
+        clearContour,
+        clearLocation,
+        clearCoordinates,
+        datePrecision,
       ];
 }

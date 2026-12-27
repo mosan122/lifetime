@@ -7,6 +7,7 @@ import 'core/config/supabase_auth_config.dart';
 import 'core/theme/app_theme.dart';
 import 'features/auth/presentation/bloc/auth_cubit.dart';
 import 'features/auth/presentation/widgets/auth_gate.dart';
+import 'features/profile/presentation/pages/intro_gate.dart';
 import 'features/profile/presentation/pages/local_boot_gate.dart';
 import 'features/sync/presentation/bloc/sync_status_cubit.dart';
 import 'injection_container.dart' as di;
@@ -76,9 +77,11 @@ class LifeTimeApp extends StatelessWidget {
           GlobalWidgetsLocalizations.delegate,
           GlobalCupertinoLocalizations.delegate,
         ],
-        home: AppFlags.kIsCloudEnabled
-            ? const AuthGate()
-            : const LocalBootGate(),
+        home: IntroGate(
+          child: AppFlags.kIsCloudEnabled
+              ? const AuthGate()
+              : const LocalBootGate(),
+        ),
       ),
     );
   }

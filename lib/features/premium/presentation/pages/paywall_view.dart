@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../../auth/presentation/bloc/auth_cubit.dart';
@@ -45,7 +44,10 @@ class _PaywallViewState extends State<PaywallView> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final serif = GoogleFonts.playfairDisplay;
+    const display = TextStyle(
+      fontFamily: AppTheme.displayFamily,
+      fontWeight: FontWeight.w500,
+    );
 
     return Scaffold(
       backgroundColor: AppTheme.cream,
@@ -68,9 +70,8 @@ class _PaywallViewState extends State<PaywallView> {
               Text(
                 'Tu bitácora,\nen la nube',
                 textAlign: TextAlign.center,
-                style: serif(
+                style: display.copyWith(
                   fontSize: 32,
-                  fontWeight: FontWeight.w700,
                   color: AppTheme.navy,
                   height: 1.15,
                 ),
@@ -119,9 +120,8 @@ class _PaywallViewState extends State<PaywallView> {
                   children: [
                     Text(
                       '3,99 €',
-                      style: serif(
+                      style: display.copyWith(
                         fontSize: 40,
-                        fontWeight: FontWeight.w700,
                         color: AppTheme.navy,
                       ),
                     ),

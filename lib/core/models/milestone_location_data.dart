@@ -6,6 +6,8 @@ class MilestoneLocationData extends Equatable {
   final String? country;
   final double? latitude;
   final double? longitude;
+  final String? osmType;
+  final int? osmId;
 
   const MilestoneLocationData({
     required this.name,
@@ -13,9 +15,12 @@ class MilestoneLocationData extends Equatable {
     this.country,
     this.latitude,
     this.longitude,
+    this.osmType,
+    this.osmId,
   });
 
   @override
-  List<Object?> get props => [name, city, country, latitude, longitude];
+  List<Object?> get props =>
+      [name, city, country, latitude, longitude, osmType, osmId];
 }
 

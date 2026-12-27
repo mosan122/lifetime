@@ -7,8 +7,11 @@ import 'package:equatable/equatable.dart';
 import '../../../../core/constants/milestone_category_seeds.dart';
 import '../../../../core/failures/failure.dart';
 import '../../../../core/usecases/usecase.dart';
+import '../../../../core/services/bitacora_zip_paths.dart';
 import '../../../../core/utils/bitacora_backup_json.dart';
+import '../../../../core/utils/missing_backup_files.dart';
 import '../../../../domain/entities/milestone.dart';
+import '../../../../domain/entities/milestone_voice_note.dart';
 import '../../../../domain/repositories/milestone_repository.dart';
 import '../../data/datasources/isar_category_datasource.dart';
 import '../../data/datasources/isar_person_datasource.dart';
@@ -19,11 +22,16 @@ import '../../data/datasources/person_group_local_datasource.dart';
 class ExportResult extends Equatable {
   final String json;
   final String markdown;
+  final List<MissingBackupFile> missingFiles;
 
-  const ExportResult({required this.json, required this.markdown});
+  const ExportResult({
+    required this.json,
+    required this.markdown,
+    this.missingFiles = const [],
+  });
 
   @override
-  List<Object> get props => [json, markdown];
+  List<Object> get props => [json, markdown, missingFiles];
 }
 
 class ExportBitacoraUseCase implements UseCase<ExportResult, NoParams> {
@@ -47,7 +55,12 @@ class ExportBitacoraUseCase implements UseCase<ExportResult, NoParams> {
       {for (final s in kMilestoneCategorySeeds) s.id.toLowerCase()};
 
   @override
-  Future<Either<Failure, ExportResult>> call(NoParams _) async {
+  Future<Either<Failure, ExportResult>> call(NoParams params) =>
+      export(embedBinaries: true);
+
+  Future<Either<Failure, ExportResult>> export({
+    bool embedBinaries = true,
+  }) async {
     final milestonesResult = await _repository.getMilestones();
     return await milestonesResult.fold<Future<Either<Failure, ExportResult>>>(
       (f) async => Left(f),
@@ -78,19 +91,21 @@ class ExportBitacoraUseCase implements UseCase<ExportResult, NoParams> {
           if (gids != null && gids.isNotEmpty) {
             row['group_ids'] = List<String>.from(gids);
           }
-          try {
-            final fp = c.faceImagePath?.trim();
-            if (fp != null && fp.isNotEmpty) {
-              final file = File(fp);
-              if (file.existsSync()) {
-                final bytes = await file.readAsBytes();
-                if (bytes.isNotEmpty) {
-                  row['face_portrait_base64'] = base64Encode(bytes);
+          if (embedBinaries) {
+            try {
+              final fp = c.faceImagePath?.trim();
+              if (fp != null && fp.isNotEmpty) {
+                final file = File(fp);
+                if (file.existsSync()) {
+                  final bytes = await file.readAsBytes();
+                  if (bytes.isNotEmpty) {
+                    row['face_portrait_base64'] = base64Encode(bytes);
+                  }
                 }
               }
+            } catch (_) {
+              // Sin retrato embebido si no hay soporte de fichero local (p. ej. web).
             }
-          } catch (_) {
-            // Sin retrato embebido si no hay soporte de fichero local (p. ej. web).
           }
           peopleMaps.add(row);
         }
@@ -160,14 +175,70 @@ class ExportBitacoraUseCase implements UseCase<ExportResult, NoParams> {
           relationships: relationshipMaps,
         );
 
+        final encoded = BitacoraBackupJson.encode(milestones, bundles);
+        final json = embedBinaries
+            ? await _embedVoiceNotes(encoded, milestones)
+            : encoded;
+        final missing = await const BitacoraZipPaths().collectMissingFromJson(
+          json,
+        );
         return Right(
           ExportResult(
-            json: BitacoraBackupJson.encode(milestones, bundles),
+            json: json,
             markdown: toMarkdown(milestones),
+            missingFiles: missing,
           ),
         );
       },
     );
+  }
+
+  static Future<String> _embedVoiceNotes(
+    String encoded,
+    List<Milestone> milestones,
+  ) async {
+    try {
+      final data = jsonDecode(encoded);
+      if (data is! Map<String, dynamic>) return encoded;
+      final list = data['milestones'];
+      if (list is! List) return encoded;
+      final byId = {for (final m in milestones) m.id: m};
+      for (final raw in list) {
+        if (raw is! Map) continue;
+        final id = (raw['id'] as String?)?.trim();
+        if (id == null) continue;
+        final milestone = byId[id];
+        if (milestone == null) continue;
+        final notes = resolveMilestoneVoiceNotes(
+          voiceNotes: milestone.voiceNotes,
+          voiceNotePath: milestone.voiceNotePath,
+          voiceNoteDurationMs: milestone.voiceNoteDurationMs,
+        );
+        if (notes.isEmpty) continue;
+        final embedded = <Map<String, dynamic>>[];
+        for (var i = 0; i < notes.length; i++) {
+          final note = notes[i];
+          final entry = <String, dynamic>{
+            'path': note.path,
+            if (note.durationMs != null) 'duration_ms': note.durationMs,
+          };
+          final file = File(note.path);
+          if (file.existsSync()) {
+            final bytes = await file.readAsBytes();
+            if (bytes.isNotEmpty) {
+              final encodedBytes = base64Encode(bytes);
+              entry['base64'] = encodedBytes;
+              if (i == 0) raw['voice_note_base64'] = encodedBytes;
+            }
+          }
+          embedded.add(entry);
+        }
+        raw['voice_notes'] = embedded;
+      }
+      return const JsonEncoder.withIndent('  ').convert(data);
+    } catch (_) {
+      return encoded;
+    }
   }
 
   static String toMarkdown(List<Milestone> milestones) {
@@ -197,8 +268,9 @@ class ExportBitacoraUseCase implements UseCase<ExportResult, NoParams> {
       buf.writeln();
 
       final d = m.eventDate;
-      final dateStr =
-          '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+      final dateStr = m.datePrecision.trim().toLowerCase() == 'year'
+          ? 'Hacia ${d.year}'
+          : '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
 
       buf.writeln('## ${m.title}');
       buf.writeln('📅 $dateStr  ');

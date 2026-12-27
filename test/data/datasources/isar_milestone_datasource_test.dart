@@ -110,6 +110,29 @@ void main() {
       expect(all.last.id, equals('ms-older'));
     });
 
+    test('mover un sitio guardado borra el contorno anterior', () async {
+      final collection = makeCollection()
+        ..savedLocationId = 7
+        ..contourName = 'Cabrales'
+        ..contourLatitudes = [43.3, 43.31, 43.32]
+        ..contourLongitudes = [-4.8, -4.81, -4.82];
+      await datasource.upsert(collection);
+
+      await datasource.syncSavedLocationToMilestones(
+        savedLocationId: 7,
+        name: 'Retiro',
+        city: 'Madrid',
+        country: 'España',
+        latitude: 40.415,
+        longitude: -3.684,
+      );
+
+      final moved = await datasource.fetchById('ms-1');
+      expect(moved!.latitude, closeTo(40.415, 0.0001));
+      expect(moved.contourLatitudes, isEmpty);
+      expect(moved.contourName, isNull);
+    });
+
     test('upserting the same id updates in place', () async {
       final original = makeCollection(title: 'Original');
       await datasource.upsert(original);

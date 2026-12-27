@@ -28,6 +28,8 @@ class PersonCircleAvatar extends StatelessWidget {
   final String? semanticLabel;
   final double borderWidth;
   final Color? borderColor;
+  /// Si no hay foto, muestra esta inicial en lugar del icono de persona.
+  final String? fallbackInitial;
 
   const PersonCircleAvatar({
     super.key,
@@ -36,6 +38,7 @@ class PersonCircleAvatar extends StatelessWidget {
     this.semanticLabel,
     this.borderWidth = 0,
     this.borderColor,
+    this.fallbackInitial,
   });
 
   @override
@@ -62,11 +65,23 @@ class PersonCircleAvatar extends StatelessWidget {
               child: SizedBox(
                 width: innerD,
                 height: innerD,
-                child: Icon(
-                  Icons.person_outline,
-                  color: AppTheme.navy,
-                  size: innerD * 0.5,
-                ),
+                child: (fallbackInitial ?? '').trim().isEmpty
+                    ? Icon(
+                        Icons.person_outline,
+                        color: AppTheme.navy,
+                        size: innerD * 0.5,
+                      )
+                    : Center(
+                        child: Text(
+                          fallbackInitial!.trim()[0].toUpperCase(),
+                          style: TextStyle(
+                            fontFamily: AppTheme.uiFamily,
+                            fontWeight: FontWeight.w600,
+                            fontSize: innerD * 0.42,
+                            color: AppTheme.ink,
+                          ),
+                        ),
+                      ),
               ),
             ),
     );
@@ -102,6 +117,7 @@ class PersonAvatarBadge extends StatelessWidget {
   final String personName;
   final VoidCallback onAssignPhoto;
   final double size;
+  final double? nameWidth;
 
   const PersonAvatarBadge({
     super.key,
@@ -109,7 +125,13 @@ class PersonAvatarBadge extends StatelessWidget {
     required this.personName,
     required this.onAssignPhoto,
     this.size = 44,
+    this.nameWidth,
+    this.borderWidth = 0,
+    this.borderColor,
   });
+
+  final double borderWidth;
+  final Color? borderColor;
 
   @override
   Widget build(BuildContext context) {
@@ -134,6 +156,8 @@ class PersonAvatarBadge extends StatelessWidget {
                   faceImagePath: faceImagePath,
                   diameter: size,
                   semanticLabel: personName,
+                  borderWidth: borderWidth,
+                  borderColor: borderColor,
                 ),
                 if (!hasImg)
                   Positioned(
@@ -156,7 +180,7 @@ class PersonAvatarBadge extends StatelessWidget {
         ),
         const SizedBox(height: 4),
         SizedBox(
-          width: size + 16,
+          width: nameWidth ?? (size + 16),
           child: Text(
             personName,
             maxLines: 1,

@@ -15,6 +15,10 @@ import 'domain/services/face_cropper_service.dart';
 import 'core/services/local_media_store_web.dart'
     if (dart.library.io) 'core/services/local_media_store_io.dart'
     as local_media_store_factory;
+import 'core/services/device_free_space.dart';
+import 'core/services/device_free_space_web.dart'
+    if (dart.library.io) 'core/services/device_free_space_io.dart'
+    as device_free_space_factory;
 import 'core/services/location_service.dart';
 import 'core/services/cloud_sync_service.dart';
 import 'core/services/cloud_sync_status_store.dart';
@@ -70,7 +74,9 @@ import 'features/profile/domain/repositories/profile_repository.dart';
 import 'features/milestones/domain/usecases/create_milestone_usecase.dart';
 import 'features/milestones/domain/usecases/delete_milestone_usecase.dart';
 import 'features/milestones/domain/usecases/export_bitacora_usecase.dart';
+import 'features/milestones/domain/usecases/export_bitacora_zip_usecase.dart';
 import 'features/milestones/domain/usecases/import_bitacora_usecase.dart';
+import 'features/milestones/domain/usecases/import_bitacora_zip_usecase.dart';
 import 'features/milestones/domain/usecases/get_media_thumbnail_usecase.dart';
 import 'features/milestones/domain/usecases/get_milestones_usecase.dart';
 import 'features/milestones/domain/usecases/update_milestone_usecase.dart';
@@ -101,6 +107,9 @@ Future<void> init() async {
   sl.registerLazySingleton<http.Client>(() => http.Client());
   sl.registerLazySingleton<LocalMediaStore>(
     () => local_media_store_factory.createLocalMediaStore(),
+  );
+  sl.registerLazySingleton<DeviceFreeSpace>(
+    () => device_free_space_factory.createDeviceFreeSpace(),
   );
   // google_sign_in v7 uses a singleton instance + explicit initialize().
   sl.registerLazySingleton<GoogleSignIn>(() => GoogleSignIn.instance);
@@ -429,7 +438,28 @@ Future<void> init() async {
         sl<IsarRelationshipDataSource>(),
         sl<PersonGroupLocalDataSource>(),
       ));
-  sl.registerFactory<ImportBitacoraUseCase>(() => ImportBitacoraUseCase(sl()));
+  sl.registerFactory<ExportBitacoraZipUseCase>(
+    () => ExportBitacoraZipUseCase(
+      sl<ExportBitacoraUseCase>(),
+      sl(),
+      sl<IsarPersonDataSource>(),
+      sl<DeviceFreeSpace>(),
+    ),
+  );
+  sl.registerFactory<ImportBitacoraUseCase>(
+    () => ImportBitacoraUseCase(
+      sl(),
+      isar: sl.isRegistered<Isar>() ? sl<Isar>() : null,
+    ),
+  );
+  sl.registerFactory<ImportBitacoraZipUseCase>(
+    () => ImportBitacoraZipUseCase(
+      sl(),
+      sl<LocalMediaStore>(),
+      sl<DeviceFreeSpace>(),
+      isar: sl.isRegistered<Isar>() ? sl<Isar>() : null,
+    ),
+  );
 
   // ─── Cubits ───────────────────────────────────────────────────────────────
   sl.registerFactory<MilestoneTimelineCubit>(() => MilestoneTimelineCubit(sl()));
@@ -437,8 +467,8 @@ Future<void> init() async {
       () => CreateMilestoneCubit(sl(), sl()));
   sl.registerFactory<EditMilestoneCubit>(() => EditMilestoneCubit(sl()));
   sl.registerFactory<DeleteMilestoneCubit>(() => DeleteMilestoneCubit(sl()));
-  sl.registerFactory<ExportCubit>(() => ExportCubit(sl()));
-  sl.registerFactory<ImportCubit>(() => ImportCubit(sl()));
+  sl.registerFactory<ExportCubit>(() => ExportCubit(sl(), sl()));
+  sl.registerFactory<ImportCubit>(() => ImportCubit(sl(), sl()));
   sl.registerFactory<PeopleCubit>(
       () => PeopleCubit(
             sl<IsarPersonDataSource>(),

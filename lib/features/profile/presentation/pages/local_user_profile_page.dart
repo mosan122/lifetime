@@ -14,6 +14,7 @@ import '../../../milestones/presentation/widgets/person_avatar_badge.dart'
     show PersonCircleAvatar, faceImageWidgetCacheKey;
 import '../../../settings/presentation/widgets/account_settings_widgets.dart';
 import '../../../sync/schedule_cloud_sync.dart';
+import '../widgets/profile_timeline_hint.dart';
 
 /// Menú dedicado al perfil del usuario local (persona raíz `isMe`).
 class LocalUserProfilePage extends StatefulWidget {
@@ -120,7 +121,7 @@ class _LocalUserProfilePageState extends State<LocalUserProfilePage> {
                                 ],
                                 const SizedBox(height: 4),
                                 Text(
-                                  'Datos guardados solo en este dispositivo',
+                                  'Datos guardados en este dispositivo',
                                   style: theme.textTheme.bodySmall?.copyWith(
                                     color: Colors.black45,
                                   ),
@@ -131,6 +132,8 @@ class _LocalUserProfilePageState extends State<LocalUserProfilePage> {
                         ],
                       ),
                     ),
+                    if (profileNeedsTimelineHint(root))
+                      const ProfileTimelineHint(),
                     const Divider(height: 1),
                     const SettingsSectionHeader(label: 'Tu cuenta'),
                     ListTile(

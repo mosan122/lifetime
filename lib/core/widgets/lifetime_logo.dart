@@ -1,6 +1,8 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
 
+import '../theme/app_theme.dart';
+
 /// Logo "Anillos del tiempo" — el símbolo de LifeTime.
 ///
 /// Dibujado con [CustomPainter] para que escale nítidamente a cualquier
@@ -16,7 +18,7 @@ class LifeTimeLogo extends StatelessWidget {
   const LifeTimeLogo({
     super.key,
     this.size = 64,
-    this.color = const Color(0xFF000080),
+    this.color = AppTheme.ink,
   });
 
   @override

@@ -312,8 +312,14 @@ class IsarMilestoneDataSourceImpl implements IsarMilestoneDataSource {
         ..longitude = longitude;
 
       m.locationName = n;
+      final moved = m.latitude != latitude || m.longitude != longitude;
       m.latitude = latitude;
       m.longitude = longitude;
+      if (moved) {
+        m.contourLatitudes = [];
+        m.contourLongitudes = [];
+        m.contourName = null;
+      }
       toUpdate.add(m);
     }
 

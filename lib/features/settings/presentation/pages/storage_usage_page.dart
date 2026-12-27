@@ -21,7 +21,11 @@ class _StorageUsagePageState extends State<StorageUsagePage> {
     _future = _service.compute();
   }
 
-  void _refresh() => setState(() => _future = _service.compute());
+  void _refresh() {
+    setState(() {
+      _future = _service.compute();
+    });
+  }
 
   @override
   Widget build(BuildContext context) {

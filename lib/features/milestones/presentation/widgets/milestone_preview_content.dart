@@ -53,7 +53,8 @@ class MilestonePreviewContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final formatted = formatEventDate(milestone.eventDate);
+    final formatted =
+        formatMilestoneDateLabel(milestone.eventDate, milestone.datePrecision);
     final title =
         milestone.title.trim().isEmpty ? titleFallback : milestone.title;
 
